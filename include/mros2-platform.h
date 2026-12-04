@@ -24,6 +24,15 @@
 #include "netif.h"
 #include "netif_posix_add.h"
 
+#define MROS2_PLATFORM_NAME "mros2-posix"
+#define TARGET_NAME "POSIX"
+
+/* convert TARGET_NAME to put into message */
+#ifndef quote
+#define quote(x) std::string(q(x))
+#define q(x) #x
+#endif
+
 extern "C" int mros2_setIPAddrRTPS(uint32_t ipaddr);
 
 /*
