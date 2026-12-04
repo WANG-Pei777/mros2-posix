@@ -15,6 +15,13 @@ FILTER="${1:-}"
 CXX="${CXX:-g++}"
 mkdir -p "${OUT}"
 
+# cmsis-posix/public/include is installed by build.bash (it also fetches
+# cmsis_os2.h); the tests that include mros2.h or esp_compat need it.
+if [[ ! -f "${ROOT}/cmsis-posix/public/include/cmsis_os2.h" ]]; then
+  echo "cmsis-posix/public/include is missing: run 'bash build.bash all echoback_string' once first" >&2
+  exit 1
+fi
+
 RTPS_INC=(-I"${ROOT}/mros2/embeddedRTPS/include" -I"${ROOT}/tests/stubs")
 PLATFORM_INC=(-I"${ROOT}/include" -I"${ROOT}/mros2/include" -include "${ROOT}/platform/cmsis_cxx/cmsis_impl_types.h" -I"${ROOT}/cmsis-posix/public/include" -I"${ROOT}/mros2/embeddedRTPS/thirdparty/Micro-CDR/include")
 OVERRIDE=(-include "${ROOT}/tests/stubs/udp_driver_override.h")

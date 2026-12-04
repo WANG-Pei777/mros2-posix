@@ -102,6 +102,7 @@ ESP32 numbers; use them to compare builds on the same machine.
 ## Tests
 
 ```bash
+bash build.bash all echoback_string       # once: installs the cmsis-posix headers
 ./scripts/test/run_host_tests.sh          # CXX=clang++ on macOS
 ```
 

@@ -15,6 +15,14 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ wget python3-jinja2
+
+      - name: Build once (installs the cmsis-posix headers the tests use)
+        run: bash build.bash all echoback_string
+
       - name: Run host-side unit tests
         run: ./scripts/test/run_host_tests.sh
 
