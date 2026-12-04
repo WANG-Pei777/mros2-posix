@@ -66,7 +66,8 @@ message(STATUS "RTPS parameters: ${mros2_rtps_DEFS}")
 target_include_directories(
   mros2-posix
 
-  # CMSIS INCLUDES
+  # CMSIS INCLUDES (platform/cmsis_cxx first: see cmsis_impl_types.h there)
+  PRIVATE ${PROJECT_SOURCE_DIR}/platform/cmsis_cxx
   PRIVATE ${cmsis_DIR}/include
 
   # LWIP INCLUDES
