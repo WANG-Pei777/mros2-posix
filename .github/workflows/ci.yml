@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main, qos]
+  pull_request:
+    branches: [main, qos]
+
+jobs:
+  host-tests:
+    name: Host Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Run host-side unit tests
+        run: ./scripts/test/run_host_tests.sh
+
+  app-build:
+    name: Build ${{ matrix.app }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app:
+          - echoback_string
+          - qos_eval
+          - seven_qos_compatibility
+          - seven_qos_mechanisms
+          - seven_qos_performance_pilot
+          - step8_transient_local
+          - step8b_transient_bidirectional
+          - step9_keep_all
+          - step9b_keep_all_bidirectional
+          - step10_best_effort
+          - step11_qos_mismatch
+          - step12_qos_combinations
+          - step13_boundary_tests
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ wget python3-jinja2
+
+      - name: Build
+        run: bash build.bash all ${{ matrix.app }}
+
+      - name: Check the executable
+        run: test -x cmake_build/mros2-posix
+
+  repo-hygiene:
+    name: Repository Hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check no committed local config
+        run: |
+          if git ls-files | grep -E 'config_local\.h'; then
+            echo "ERROR: include/rtps/config_local.h must stay untracked"
+            exit 1
+          fi

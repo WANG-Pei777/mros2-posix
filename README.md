@@ -5,6 +5,12 @@ mROS 2 (formly `mros2`) realizes a agent-less and lightweight runtime environmen
 This repository provides the implementation of `mros2` as the **pthread**. In other words, `mros2` nodes can be operated onto native Linux kernel and general-purpose computers (e.g., Ubuntu onto x64_PC or arm64_RPi4). We also provide the POSIX layer (`cmsis-posix` and `lwip-posix`) that are prepared for mROS 2 and embeddedRTPS .
 Please also check [mros2 repository](https://github.com/mROS-base/mros2) for more details and another implementations onto embedded devices.
 
+
+> **QoS branch.** This fork adds selectable ROS 2 QoS (Reliability, Durability,
+> History, Deadline, Lifespan, Liveliness, resource limits) and the QoS
+> validation apps from [mros2-esp32](https://github.com/WANG-Pei777/mros2-esp32/tree/qos).
+> See [docs/QOS_POSIX.md](docs/QOS_POSIX.md).
+
 ## Supported environment
 
 * ROS 2 environment as the communication partner (IOW, host environment):
