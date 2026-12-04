@@ -113,7 +113,7 @@ function generate_template_functions()
 
 	echo "INFO: generate header file for template functions of MsgType"
 	cd workspace
-	python3 ${TEMPLATESGEN_FILE} ${APPNAME}
+	python3 ${TEMPLATESGEN_FILE} --indir ${APPNAME} --outdir ${APPNAME}
 	if [ $? -eq 0 ];
 	then
 	  echo "INFO: header fille for template function of ${APPNAME}'s MsgType is successfully generated"
