@@ -15,7 +15,9 @@
 
 /*
  * Replaces cmsis-posix/public/include/cmsis_impl_types.h for the C++ sources
- * of the application (same include guard, found first on the include path).
+ * of the application: it is force-included (-include) and has the same
+ * include guard, so the original is skipped. (An include path entry would not
+ * do: cmsis-posix includes the file with quotes from its own directory.)
  *
  * The cmsis-posix header defines `false` and `true` as macros (0U and
  * !false). In C++ they are keywords, and the macros break the C++20 standard

@@ -66,8 +66,7 @@ message(STATUS "RTPS parameters: ${mros2_rtps_DEFS}")
 target_include_directories(
   mros2-posix
 
-  # CMSIS INCLUDES (platform/cmsis_cxx first: see cmsis_impl_types.h there)
-  PRIVATE ${PROJECT_SOURCE_DIR}/platform/cmsis_cxx
+  # CMSIS INCLUDES
   PRIVATE ${cmsis_DIR}/include
 
   # LWIP INCLUDES
@@ -90,4 +89,8 @@ target_include_directories(
   PRIVATE ${apl_INCS}
 )
 
+# C++ sources get platform/cmsis_cxx/cmsis_impl_types.h before cmsis-posix's
+# own copy (same include guard), which defines true/false as macros.
+target_compile_options(mros2-posix PRIVATE
+  $<$<COMPILE_LANGUAGE:CXX>:-include${PROJECT_SOURCE_DIR}/platform/cmsis_cxx/cmsis_impl_types.h>)
 target_link_libraries(mros2-posix mros2 lwip cmsis pthread)

@@ -16,7 +16,7 @@ CXX="${CXX:-g++}"
 mkdir -p "${OUT}"
 
 RTPS_INC=(-I"${ROOT}/mros2/embeddedRTPS/include" -I"${ROOT}/tests/stubs")
-PLATFORM_INC=(-I"${ROOT}/include" -I"${ROOT}/mros2/include" -I"${ROOT}/platform/cmsis_cxx" -I"${ROOT}/cmsis-posix/public/include" -I"${ROOT}/mros2/embeddedRTPS/thirdparty/Micro-CDR/include")
+PLATFORM_INC=(-I"${ROOT}/include" -I"${ROOT}/mros2/include" -include "${ROOT}/platform/cmsis_cxx/cmsis_impl_types.h" -I"${ROOT}/cmsis-posix/public/include" -I"${ROOT}/mros2/embeddedRTPS/thirdparty/Micro-CDR/include")
 OVERRIDE=(-include "${ROOT}/tests/stubs/udp_driver_override.h")
 
 pass=0
@@ -62,9 +62,9 @@ run test_topic_data_roundtrip     "${OVERRIDE[@]}" "${PLATFORM_INC[@]}" "${RTPS_
     "${ROOT}/mros2/embeddedRTPS/src/discovery/TopicData.cpp" "${ROOT}/mros2/embeddedRTPS/src/messages/MessageTypes.cpp" \
     "${MC}/src/c/common.c" "${MC}/src/c/types/basic.c" "${MC}/src/c/types/array.c" "${MC}/src/c/types/string.c" "${MC}/src/c/types/sequence.c"
 run test_benchmark_telemetry_math -I"${ROOT}/platform/benchmark_telemetry/include" "${T}/test_benchmark_telemetry_math.cpp"
-run test_depth_only_overloads   -I"${T}/depth_overload_stubs" -I"${ROOT}/mros2/include" -I"${ROOT}/mros2/embeddedRTPS/include" -I"${ROOT}/tests/stubs" -I"${ROOT}/platform/cmsis_cxx" -I"${ROOT}/cmsis-posix/public/include" -I"${ROOT}/include" "${T}/test_depth_only_overloads.cpp"
+run test_depth_only_overloads   -I"${T}/depth_overload_stubs" -I"${ROOT}/mros2/include" -I"${ROOT}/mros2/embeddedRTPS/include" -I"${ROOT}/tests/stubs" -include "${ROOT}/platform/cmsis_cxx/cmsis_impl_types.h" -I"${ROOT}/cmsis-posix/public/include" -I"${ROOT}/include" "${T}/test_depth_only_overloads.cpp"
 
-run test_esp_compat             -I"${ROOT}/platform/esp_compat/include" -I"${ROOT}/mros2/include/mros2" -I"${ROOT}/platform/cmsis_cxx" -I"${ROOT}/cmsis-posix/public/include" \
+run test_esp_compat             -I"${ROOT}/platform/esp_compat/include" -I"${ROOT}/mros2/include/mros2" -include "${ROOT}/platform/cmsis_cxx/cmsis_impl_types.h" -I"${ROOT}/cmsis-posix/public/include" \
     "${T}/test_esp_compat.cpp" "${ROOT}/platform/esp_compat/esp_compat.cpp" -DMROS2_POSIX_ESP_COMPAT_NO_MAIN
 
 echo
