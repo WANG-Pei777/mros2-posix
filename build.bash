@@ -50,6 +50,27 @@ else
   mkdir cmake_build
 fi
 
+# STM32CubeF7 moved the LwIP middleware into a submodule on master, so the
+# URLs in lwip-posix/Third_Party/download.bash return 404. Fetch the same
+# files from a fixed release first; download.bash skips existing files.
+STM32CUBEF7_TAG="v1.17.0"
+function prefetch_lwip_sysarch()
+{
+  local basedir=Middlewares/Third_Party/LwIP/system
+  local dst=lwip-posix/Third_Party/STM32CubeF7/${basedir}
+  local url=https://raw.githubusercontent.com/STMicroelectronics/STM32CubeF7/${STM32CUBEF7_TAG}/${basedir}
+  if [ -f ${dst}/OS/sys_arch.c ]
+  then
+    return
+  fi
+  mkdir -p ${dst}/arch ${dst}/OS
+  for f in cc.h cpu.h sys_arch.h
+  do
+    wget -q -O ${dst}/arch/${f} ${url}/arch/${f} || { echo "ERROR: failed to download ${f}"; exit 1; }
+  done
+  wget -q -O ${dst}/OS/sys_arch.c ${url}/OS/sys_arch.c || { echo "ERROR: failed to download sys_arch.c"; exit 1; }
+}
+
 function download_files()
 {
   local dir=${1}
@@ -107,6 +128,7 @@ if [ ${OPT} = "all" ]
 then
   download_files cmsis-posix
   build_subdirectory cmsis-posix 
+  prefetch_lwip_sysarch
   download_files lwip-posix 
   build_subdirectory lwip-posix 
   generate_template_functions
