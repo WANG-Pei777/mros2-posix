@@ -1,13 +1,15 @@
 #!/bin/bash
 
-if [ $# -gt 2 ] || [ $# -eq 0 ]
+if [ $# -eq 0 ]
 then
-  echo "Usage: $0 {all|up|clean} appname"
+  echo "Usage: $0 {all|up|clean} appname [-DNAME=VALUE ...]"
   exit 1
 fi
 
 OPT=${1}
 APPNAME=${2}
+# remaining arguments are passed to cmake, e.g. -DMROS2_RTPS_HEARTBEAT_PERIOD_MS=100
+CMAKE_EXTRA_ARGS=("${@:3}")
 
 function clean_subdirectory()
 {
@@ -28,9 +30,9 @@ then
   exit 0
 fi
 
-if [ $# -ne 2 ]
+if [ $# -lt 2 ]
 then
-  echo "Usage: $0 {all|up|clean} appname"
+  echo "Usage: $0 {all|up|clean} appname [-DNAME=VALUE ...]"
   exit 1
 fi
 
@@ -134,13 +136,13 @@ then
   generate_template_functions
   #build_subdirectory mros2 CMAKE_OS_POSIX=true
   cd cmake_build
-  cmake .. -D CMAKE_APPNAME=${APPNAME}
+  cmake .. -D CMAKE_APPNAME=${APPNAME} "${CMAKE_EXTRA_ARGS[@]}"
   make
   cd ..
 elif [ ${OPT} = "up" ]
 then
   cd cmake_build
-  cmake .. -D CMAKE_APPNAME=${APPNAME}
+  cmake .. -D CMAKE_APPNAME=${APPNAME} "${CMAKE_EXTRA_ARGS[@]}"
   make
   cd ..
 else

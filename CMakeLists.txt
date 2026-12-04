@@ -50,10 +50,18 @@ set(CMAKE_OS_POSIX true)
 add_subdirectory(mros2)
 
 # Application combines (CMSIS LWIP EmbeddedRTPS mROS2)
+# A workspace's Filelists.cmake sets apl_SRCS and may also set apl_DEFS
+# (compile definitions) and apl_INCS (include directories).
+include(cmake/mros2_params.cmake)
+set(apl_DEFS "")
+set(apl_INCS "")
 include(workspace/${MROS2_APPNAME}/Filelists.cmake) 
 add_executable(mros2-posix
   ${apl_SRCS}
 )
+mros2_rtps_definitions(mros2_rtps_DEFS)
+target_compile_definitions(mros2-posix PRIVATE ${mros2_rtps_DEFS} ${apl_DEFS})
+message(STATUS "RTPS parameters: ${mros2_rtps_DEFS}")
 
 target_include_directories(
   mros2-posix
@@ -78,6 +86,7 @@ target_include_directories(
   # app
   PRIVATE ${PROJECT_SOURCE_DIR}/workspace/${MROS2_APPNAME}
   PRIVATE ${PROJECT_SOURCE_DIR}/workspace/custom_msgs
+  PRIVATE ${apl_INCS}
 )
 
 target_link_libraries(mros2-posix mros2 lwip cmsis pthread)
