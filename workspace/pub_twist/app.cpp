@@ -3,8 +3,7 @@
 #include "geometry_msgs/msg/twist.hpp"
 
 #include "cmsis_os.h"
-#include "netif.h"
-#include "netif_posix_add.h"
+#include "mros2-platform.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -12,9 +11,10 @@
 
 int main(int argc, char* argv[])
 {
-  netif_posix_add(NETIF_IPADDR, NETIF_NETMASK);
-
-  osKernelStart();
+  if (!mros2_platform_network_connect()) {
+    printf("failed to set up the network I/F\r\n");
+    return 1;
+  }
 
   printf("mros2-posix start!\r\n");
   printf("app name: pub_twist\r\n");
