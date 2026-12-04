@@ -32,6 +32,7 @@ run() {
   local bin="${OUT}/${name}"
   if ! "${CXX}" -std=c++17 -pthread -w "$@" -o "${bin}" 2>"${bin}.build.log"; then
     echo "[BUILD FAIL] ${name} (see ${bin}.build.log)"
+    grep -m 10 -E 'error|undefined reference' "${bin}.build.log" | sed 's/^/    /'
     fail=$((fail + 1)); return
   fi
   if "${bin}" >"${bin}.log" 2>&1; then
