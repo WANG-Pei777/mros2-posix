@@ -15,6 +15,7 @@ from rclpy.qos import (
     ReliabilityPolicy,
     DurabilityPolicy,
     HistoryPolicy,
+    LivelinessPolicy,
 )
 from rclpy.executors import ExternalShutdownException
 from std_msgs.msg import String
@@ -57,6 +58,10 @@ class EchoReplyNode(Node):
             durability=DurabilityPolicy.VOLATILE,
             deadline=Duration(seconds=0, nanoseconds=23_283_064),
             lifespan=Duration(seconds=2),
+            # The mros2 reply subscription requests AUTOMATIC liveliness with a
+            # 3000 ms lease; the default (infinite) offered lease is incompatible.
+            liveliness=LivelinessPolicy.AUTOMATIC,
+            liveliness_lease_duration=Duration(seconds=3),
         )
         self.pub = self.create_publisher(String, '/qos_eval_reply', pub_qos)
 

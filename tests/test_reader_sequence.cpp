@@ -175,8 +175,22 @@ int main() {
   writer.expectedSN = {0, 3};
   rtps::SequenceNumberSet missing = writer.getMissing({0, 1}, {0, 5});
   check(missing.base == rtps::SequenceNumber_t{0, 3} &&
+            missing.numBits == 3 && missing.isSet(0) && missing.isSet(2) &&
+            !missing.isSet(3),
+        "HEARTBEAT requests every sequence from the next missing to lastSN");
+  missing = writer.getMissing({0, 1}, {0, 5}, 1);
+  check(missing.base == rtps::SequenceNumber_t{0, 3} &&
             missing.numBits == 1 && missing.isSet(0),
-        "HEARTBEAT requests exactly the next missing sequence");
+        "NACK range 1 requests exactly the next missing sequence");
+  missing = rtps::readerMissingRange({0, 1}, {0, 100}, 32);
+  check(missing.numBits == 32 && missing.bitMap[0] == UINT32_MAX,
+        "NACK range is capped at one bitmap word");
+  missing = rtps::readerMissingRange({0, 4}, rtps::SEQUENCENUMBER_UNKNOWN, 32);
+  check(missing.numBits == 1 && missing.bitMap[0] == (uint32_t{1} << 31),
+        "unknown highest sequence requests only the expected one");
+  missing = rtps::readerMissingRange({1, 0xfffffffe}, {2, 1}, 32);
+  check(missing.numBits == 4 && missing.bitMap[0] == 0xf0000000u,
+        "NACK range spans the 32-bit low word boundary");
   missing = writer.getMissing({0, 6}, {0, 5});
   check(writer.expectedSN == rtps::SequenceNumber_t{0, 6} &&
             missing.base == rtps::SequenceNumber_t{0, 6} &&
@@ -186,7 +200,7 @@ int main() {
   missing = writer.getMissing({0, 4}, {0, 8});
   check(writer.expectedSN == rtps::SequenceNumber_t{0, 4} &&
             missing.base == rtps::SequenceNumber_t{0, 4} &&
-            missing.numBits == 1 && missing.isSet(0),
+            missing.numBits == 5 && missing.isSet(0) && missing.isSet(4),
         "HEARTBEAT firstSN skips unavailable History then requests repair");
   writer.expectedSN = {INT32_MAX, UINT32_MAX};
   writer.expectedSequenceExhausted = true;

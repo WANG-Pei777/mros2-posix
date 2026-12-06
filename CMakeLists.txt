@@ -9,7 +9,9 @@ project(mros2-posix-project
 set(debug true)
 set(CMAKE_C_FLAGS "-std=gnu99")
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -g")
-set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -O0")
+# Optimisation level, -DMROS2_OPT=Os for size measurements (default O0 as before)
+set(MROS2_OPT "O0" CACHE STRING "compiler optimisation level")
+set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -${MROS2_OPT}")
 set(CMAKE_C_FLAGS  "${CMAKE_C_FLAGS} -Wall")
 set(CMAKE_C_FLAGS  "${CMAKE_C_FLAGS} -Wunknown-pragmas")
 set(CMAKE_C_FLAGS  "${CMAKE_C_FLAGS} -Wtrigraphs")
@@ -18,7 +20,7 @@ set(CMAKE_C_FLAGS  "${CMAKE_C_FLAGS} -Wimplicit-int")
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -g")
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O0")
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -${MROS2_OPT}")
 
 add_compile_definitions(OS_POSIX)
 add_compile_definitions(osObjectsExternal)
@@ -35,6 +37,13 @@ message(STATUS "cmsis_DIR=${cmsis_DIR}")
 find_package(cmsis REQUIRED)
 
 # LWIP lib
+# lwIP heap: every received datagram is copied into it (pbuf_alloc PBUF_RAM)
+# until the RTPS thread has handled it. The default (MEM_SIZE 10240 in
+# lwipopts.h) overflows on bursts of ~1.2 KB datagrams, e.g. the SEDP of a
+# Cyclone DDS host. -DLWIP_MEM_SIZE=N overrides it; unset = unchanged.
+if(DEFINED LWIP_MEM_SIZE)
+  add_compile_definitions(MEM_SIZE=${LWIP_MEM_SIZE})
+endif()
 add_subdirectory(lwip-posix)
 
 set(lwip_DIR "${PROJECT_SOURCE_DIR}/lwip-posix/public")

@@ -21,6 +21,7 @@
 #include "freertos/FreeRTOS.h"
 
 typedef void *TaskHandle_t;
+typedef void (*TaskFunction_t)(void *);
 
 #ifdef __cplusplus
 extern "C" {
@@ -31,6 +32,11 @@ extern "C" {
 void vTaskSuspend(TaskHandle_t task);
 /* Linux threads have no fixed stack watermark to report. */
 UBaseType_t uxTaskGetStackHighWaterMark(TaskHandle_t task);
+BaseType_t xTaskCreate(TaskFunction_t fn, const char *name, uint32_t stack_depth,
+                       void *arg, UBaseType_t priority, TaskHandle_t *handle);
+/* Only deleting the calling task (NULL) is supported. */
+void vTaskDelete(TaskHandle_t task);
+void vTaskDelayUntil(TickType_t *previous_wake, TickType_t increment);
 
 #ifdef __cplusplus
 }

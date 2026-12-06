@@ -12,11 +12,13 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "rtps/utils/OpProfile.h"
 
 #include <array>
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
+#include <ctime>
 #include <cstring>
 #include <inttypes.h>
 #include <limits>
@@ -169,7 +171,7 @@ constexpr int kMarkerGpio = 4;
 static_assert(kPayloadBytes >= 32U && kPayloadBytes <= 2048U);
 static_assert(kPublishRateHz > 0U && 1000U % kPublishRateHz == 0U);
 static_assert(kMeasurementWindowMs >= 500U &&
-              kMeasurementWindowMs <= 20000U);
+              kMeasurementWindowMs <= 120000U);
 static_assert(kMeasurementWindowMs > 0U &&
               kPublishRateHz * kMeasurementWindowMs % 1000U == 0U);
 static_assert(kMatchedHistoryDepth >= 1U && kMatchedHistoryDepth <= 40U);
@@ -1182,13 +1184,19 @@ void publisher_task(void *)
   policy_history_probe_replies.store(0);
   policy_history_probe_reply_mask.store(0);
   const HistoryProbe history_probe = run_history_probe(message, payload);
+  // Prime: resend 'Q' every 250 ms until one reply (5 s cap). A single prime
+  // could be released for good by a writer with Lifespan or deadline give-up.
   const uint32_t prime_before = prime_reply_count.load();
-  format_payload(payload, 'Q', warmup_sequence++, esp_timer_get_time());
-  message.data = payload;
-  publish_message(message, false);
-  const int64_t prime_deadline_us = esp_timer_get_time() + 2000000;
+  const int64_t prime_deadline_us = esp_timer_get_time() + 5000000;
+  int64_t next_prime_us = 0;
   while (prime_reply_count.load() == prime_before &&
          esp_timer_get_time() < prime_deadline_us) {
+    if (esp_timer_get_time() >= next_prime_us) {
+      format_payload(payload, 'Q', warmup_sequence++, esp_timer_get_time());
+      message.data = payload;
+      publish_message(message, false);
+      next_prime_us = esp_timer_get_time() + 250000;
+    }
     osDelay(5);
   }
   if (prime_reply_count.load() == prime_before) {
@@ -1249,7 +1257,19 @@ void publisher_task(void *)
                 static_cast<uint32_t>(control_status));
     vTaskSuspend(nullptr);
   }
+#if defined(MROS2_OP_PROFILE) && MROS2_OP_PROFILE
+  rtps::prof::windowStart();
+#endif
   const int64_t measurement_start_us = esp_timer_get_time();
+  {
+    // Wall clock of sample 0's scheduled time, to align runs with an outage trace.
+    struct timespec wall {};
+    clock_gettime(CLOCK_REALTIME, &wall);
+    std::printf("COMPARE_T0 system=%s wall_us=%lld period_ms=%u\n", kSystemName,
+                static_cast<long long>(wall.tv_sec) * 1000000LL + wall.tv_nsec / 1000,
+                static_cast<unsigned>(kPublishPeriodMs));
+    std::fflush(stdout);
+  }
   measurement_epoch_us.store(measurement_start_us);
   policy_window_start_us.store(measurement_start_us);
   accepting_measurements = true;
@@ -1292,6 +1312,9 @@ void publisher_task(void *)
                 static_cast<uint32_t>(control_status));
     vTaskSuspend(nullptr);
   }
+#if defined(MROS2_OP_PROFILE) && MROS2_OP_PROFILE
+  rtps::prof::windowDump("f1");
+#endif
 
   const int64_t deadline_us =
       esp_timer_get_time() + static_cast<int64_t>(kReplyGraceMs) * 1000;

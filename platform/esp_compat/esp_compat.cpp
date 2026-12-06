@@ -18,6 +18,7 @@
 
 #include <dirent.h>
 #include <errno.h>
+#include <limits.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -180,6 +181,45 @@ extern "C" UBaseType_t uxTaskGetStackHighWaterMark(TaskHandle_t task)
 {
   (void)task;
   return 0;
+}
+
+/* xTaskCreate maps to a CMSIS thread like the rest of mros2-posix. The
+ * stack depth is in bytes on ESP-IDF; FreeRTOS priorities are not mapped. */
+extern "C" BaseType_t xTaskCreate(TaskFunction_t fn, const char *name,
+                                  uint32_t stack_depth, void *arg,
+                                  UBaseType_t priority, TaskHandle_t *handle)
+{
+  (void)priority;
+  osThreadAttr_t attr = {};
+  attr.name = name;
+  attr.stack_size = stack_depth < PTHREAD_STACK_MIN ? PTHREAD_STACK_MIN : stack_depth;
+  attr.priority = osPriorityNormal;
+  osThreadId_t id = osThreadNew((osThreadFunc_t)fn, arg, &attr);
+  if (handle != nullptr) {
+    *handle = (TaskHandle_t)id;
+  }
+  return id != nullptr ? pdPASS : pdFAIL;
+}
+
+/* Only deleting the calling task (NULL) is supported: the thread exits. */
+extern "C" void vTaskDelete(TaskHandle_t task)
+{
+  if (task != nullptr) {
+    return;
+  }
+  pthread_exit(nullptr);
+}
+
+/* Fixed-rate wait on the CMSIS tick (1 ms on mros2-posix). */
+extern "C" void vTaskDelayUntil(TickType_t *previous_wake, TickType_t increment)
+{
+  const TickType_t target = *previous_wake + increment;
+  const TickType_t now = (TickType_t)osKernelGetTickCount();
+  const int32_t remaining = (int32_t)(target - now);
+  if (remaining > 0) {
+    osDelay((uint32_t)remaining);
+  }
+  *previous_wake = target;
 }
 
 /* ---- semaphores ---- */
