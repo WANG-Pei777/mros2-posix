@@ -191,12 +191,14 @@ int main() {
         "failed first Count restores the no-baseline state");
   check(rtps::sequenceNumberSetBitmapWords(0) == 0 &&
             rtps::sequenceNumberSetBitmapWords(1) == 1 &&
-            rtps::sequenceNumberSetBitmapWords(rtps::SNS_NUM_BITS) == 1 &&
+            rtps::SNS_NUM_BITS == 256 &&
+            rtps::sequenceNumberSetBitmapWords(40) == 2 &&
+            rtps::sequenceNumberSetBitmapWords(rtps::SNS_NUM_BITS) == 8 &&
             rtps::sequenceNumberSetBitmapWords(rtps::SNS_NUM_BITS + 1) == 0,
         "bitmap word sizing is bounded by fixed SequenceNumberSet storage");
   rtps::SequenceNumberSet invalidBitmap;
   invalidBitmap.numBits = rtps::SNS_NUM_BITS + 1;
-  invalidBitmap.bitMap[0] = UINT32_MAX;
+  invalidBitmap.bitMap.fill(UINT32_MAX);
   check(!invalidBitmap.isSet(rtps::SNS_NUM_BITS),
         "bitmap access beyond fixed storage is never treated as requested");
   rtps::SequenceNumberSet finalAck{{0, 4}};
