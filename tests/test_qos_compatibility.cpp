@@ -19,6 +19,7 @@ struct EndpointQos {
   uint32_t deadlineFraction = kInfiniteFraction;
   uint32_t livelinessSec = kInfiniteSec;
   uint32_t livelinessFraction = kInfiniteFraction;
+  uint32_t livelinessKind = 0;
 };
 
 int total = 0;
@@ -88,17 +89,27 @@ void test_unsupported_policy_values() {
                                   DurabilityKind_t::TRANSIENT_LOCAL);
   auto unsupported = supported;
 
-  unsupported.durabilityKind = DurabilityKind_t::TRANSIENT;
-  check(!rtps::qosPoliciesCompatible(unsupported, supported),
-        "unsupported TRANSIENT offer is rejected");
-  check(!rtps::qosPoliciesCompatible(supported, unsupported),
-        "unsupported TRANSIENT request is rejected");
+  // Remote TRANSIENT/PERSISTENT writers satisfy weaker local requests under
+  // the offered >= requested durability ordering.
+  auto remote = supported;
+  remote.durabilityKind = DurabilityKind_t::TRANSIENT;
+  check(rtps::qosPoliciesCompatible(remote, supported),
+        "remote TRANSIENT offer satisfies a TRANSIENT_LOCAL request");
+  check(!rtps::qosPoliciesCompatible(supported, remote),
+        "TRANSIENT_LOCAL offer does not satisfy a TRANSIENT request");
+  remote.durabilityKind = DurabilityKind_t::PERSISTENT;
+  check(rtps::qosPoliciesCompatible(remote, supported),
+        "remote PERSISTENT offer satisfies a TRANSIENT_LOCAL request");
+  auto volatileReader = supported;
+  volatileReader.durabilityKind = DurabilityKind_t::VOLATILE;
+  check(rtps::qosPoliciesCompatible(remote, volatileReader),
+        "remote PERSISTENT offer satisfies a VOLATILE request");
 
-  unsupported.durabilityKind = DurabilityKind_t::PERSISTENT;
+  unsupported.durabilityKind = static_cast<DurabilityKind_t>(4);
   check(!rtps::qosPoliciesCompatible(unsupported, supported),
-        "unsupported PERSISTENT offer is rejected");
+        "undefined durability offer is rejected");
   check(!rtps::qosPoliciesCompatible(supported, unsupported),
-        "unsupported PERSISTENT request is rejected");
+        "undefined durability request is rejected");
 
   unsupported = supported;
   unsupported.reliabilityKind = static_cast<ReliabilityKind_t>(0);
@@ -161,6 +172,25 @@ void test_liveliness() {
         "finite offered lease satisfies infinite request");
 }
 
+void test_liveliness_kind() {
+  auto automaticWriter = EndpointQos{};
+  auto reader = EndpointQos{};
+  reader.livelinessKind = rtps::LIVELINESS_KIND_MANUAL_BY_PARTICIPANT;
+  check(!rtps::qosPoliciesCompatible(automaticWriter, reader),
+        "AUTOMATIC offer does not satisfy a MANUAL_BY_PARTICIPANT request");
+  reader.livelinessKind = rtps::LIVELINESS_KIND_MANUAL_BY_TOPIC;
+  check(!rtps::qosPoliciesCompatible(automaticWriter, reader),
+        "AUTOMATIC offer does not satisfy a MANUAL_BY_TOPIC request");
+  auto manualWriter = EndpointQos{};
+  manualWriter.livelinessKind = rtps::LIVELINESS_KIND_MANUAL_BY_TOPIC;
+  reader.livelinessKind = rtps::LIVELINESS_KIND_AUTOMATIC;
+  check(rtps::qosPoliciesCompatible(manualWriter, reader),
+        "MANUAL_BY_TOPIC offer satisfies an AUTOMATIC request");
+  manualWriter.livelinessKind = 3;
+  check(!rtps::qosPoliciesCompatible(manualWriter, reader),
+        "undefined liveliness kind is rejected");
+}
+
 }  // namespace
 
 int main() {
@@ -169,6 +199,7 @@ int main() {
   test_unsupported_policy_values();
   test_deadline();
   test_liveliness();
+  test_liveliness_kind();
 
   std::printf("Discovery QoS compatibility: %d/%d passed\n",
               total - failed, total);

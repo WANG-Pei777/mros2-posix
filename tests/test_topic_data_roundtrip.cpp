@@ -14,7 +14,7 @@ int main(){
   w.reliabilityKind=rtps::ReliabilityKind_t::RELIABLE; w.durabilityKind=rtps::DurabilityKind_t::TRANSIENT_LOCAL;
   w.deadlineSec=0; w.deadlineFraction=0x80000000u;       // 0.5 s
   w.lifespanSec=2; w.lifespanFraction=0;
-  w.livelinessSec=1; w.livelinessFraction=0;
+  w.livelinessSec=1; w.livelinessFraction=0; w.livelinessKind=rtps::LIVELINESS_KIND_MANUAL_BY_TOPIC;
   w.historyKind=0; w.historyDepth=10; w.maxSamples=30; w.maxBytes=12288;
   uint8_t buf[1024]; ucdrBuffer out; ucdr_init_buffer(&out,buf,sizeof(buf));
   check(w.serializeIntoUcdrBuffer(out),"serialize succeeds");
@@ -28,6 +28,8 @@ int main(){
   check(r.deadlineSec==w.deadlineSec && r.deadlineFraction==w.deadlineFraction,"deadline");
   check(r.lifespanSec==w.lifespanSec && r.lifespanFraction==w.lifespanFraction,"lifespan");
   check(r.livelinessSec==w.livelinessSec && r.livelinessFraction==w.livelinessFraction,"liveliness lease");
+  check(r.livelinessKind==w.livelinessKind,"liveliness kind");
+  check(rtps::TopicDataCompressed(r).livelinessKind==w.livelinessKind,"liveliness kind survives compression");
   check(r.historyKind==w.historyKind && r.historyDepth==w.historyDepth,"history kind+depth");
   check(r.maxSamples==w.maxSamples,"max_samples (standard PID)");
   check(r.maxBytes==0,"max_bytes is not carried over the wire (local only)");
