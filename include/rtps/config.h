@@ -78,6 +78,9 @@ const GuidPrefix_t BASE_GUID_PREFIX{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12};
 const uint8_t DOMAIN_ID = 0; // 230 possible with UDP
 const uint8_t NUM_STATELESS_WRITERS = 4;
 const uint8_t NUM_STATELESS_READERS = 4;
+// This deployment reaches the ROS 2 host through one configured unicast peer
+// (embeddedRTPS: rtps/discovery/StaticPeerDiscovery.h, off by default).
+#define RTPS_STATIC_PEER_DISCOVERY 1
 // Pre-configured remote participant (the ROS 2 host) for SEDP unicast discovery.
 // Put the host's address in include/rtps/config_local.h (not tracked by git).
 // The fallback value below is only a public placeholder.

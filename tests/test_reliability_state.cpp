@@ -215,11 +215,17 @@ int main() {
         "empty serializer callback is rejected before History admission");
   check(!rtps::fragmentedPublicationValid(true, 0),
         "zero-size fragmented publication is rejected before History admission");
+  check(rtps::fragmentedPublicationValid(true, 7500),
+        "a 7500-byte image sample can still be published");
   check(rtps::fragmentedPublicationValid(
-            true, rtps::MAX_FRAGMENTED_SAMPLE_SIZE) &&
+            true, uint64_t{rtps::MAX_FRAGMENTED_SAMPLE_SIZE} + 1),
+        "the receive reassembly bound does not limit outgoing samples");
+  check(rtps::fragmentedPublicationValid(
+            true, rtps::MAX_OUTGOING_FRAGMENTED_SAMPLE_SIZE) &&
             !rtps::fragmentedPublicationValid(
-                true, uint64_t{rtps::MAX_FRAGMENTED_SAMPLE_SIZE} + 1),
-        "fragmented publication accepts the exact 4096-byte bound and rejects excess");
+                true,
+                uint64_t{rtps::MAX_OUTGOING_FRAGMENTED_SAMPLE_SIZE} + 1),
+        "fragmented publication accepts the outgoing bound and rejects excess");
   const uint8_t inlineByte = 0;
   check(rtps::inlinePublicationValid(&inlineByte, 1),
         "nonempty inline publication contract is valid");
@@ -243,12 +249,9 @@ int main() {
   check(!rtps::serializedFragmentPositionValid(256, 0, 0),
         "fragment numbering zero is rejected");
   check(rtps::serializedFragmentPositionValid(
-            1, rtps::MAX_FRAGMENTS_PER_SAMPLE,
-            rtps::MAX_FRAGMENTS_PER_SAMPLE - 1) &&
-            !rtps::serializedFragmentPositionValid(
-                1, rtps::MAX_FRAGMENTS_PER_SAMPLE + 1,
-                rtps::MAX_FRAGMENTS_PER_SAMPLE),
-        "fragment numbering accepts 128 and rejects fragment 129 before send");
+            1, rtps::MAX_FRAGMENTS_PER_SAMPLE + 1,
+            rtps::MAX_FRAGMENTS_PER_SAMPLE),
+        "the receive fragment-count bound does not limit outgoing fragments");
   check(rtps::accountSerializedFragment(512, 256, serializedBytes) &&
             rtps::serializedSampleComplete(512, serializedBytes, true),
         "fragment accounting recognizes an exact complete sample");
