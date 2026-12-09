@@ -376,6 +376,45 @@ void testDataFragDeserialization() {
 
 } // namespace
 
+void testInterleavedRecipientsEachComplete() {
+  // One Writer sends the same sample to Readers A and B in two directed
+  // DATA_FRAG streams. Fragments arrive A1, B1, B2, A2: both must complete.
+  rtps::DataFragmentReassembler<32, 2, 8> reassembler;
+  const auto guid = makeGuid(7);
+  const rtps::SequenceNumber_t sequence{0, 1};
+  const std::array<uint8_t, 8> sample{1, 2, 3, 4, 5, 6, 7, 8};
+  rtps::EntityId_t readerA{};
+  readerA.entityKey[2] = 1;
+  readerA.entityKind = rtps::EntityKind_t::USER_DEFINED_READER_WITHOUT_KEY;
+  rtps::EntityId_t readerB = readerA;
+  readerB.entityKey[2] = 2;
+  rtps::ReassembledSample completed;
+  check(reassembler.addFragment(guid, readerA, sequence, 1, 1, 4,
+                                sample.size(), sample.data(), 4,
+                                completed) ==
+            rtps::FragmentReassemblyResult::ACCEPTED_INCOMPLETE,
+        "reader A first fragment is retained");
+  check(reassembler.addFragment(guid, readerB, sequence, 1, 1, 4,
+                                sample.size(), sample.data(), 4,
+                                completed) ==
+            rtps::FragmentReassemblyResult::ACCEPTED_INCOMPLETE,
+        "reader B first fragment is retained separately");
+  check(reassembler.addFragment(guid, readerB, sequence, 2, 1, 4,
+                                sample.size(), sample.data() + 4, 4,
+                                completed) ==
+                rtps::FragmentReassemblyResult::COMPLETE &&
+            completed.size == sample.size() &&
+            std::memcmp(completed.data, sample.data(), sample.size()) == 0,
+        "reader B completes its sample");
+  check(reassembler.addFragment(guid, readerA, sequence, 2, 1, 4,
+                                sample.size(), sample.data() + 4, 4,
+                                completed) ==
+                rtps::FragmentReassemblyResult::COMPLETE &&
+            completed.size == sample.size() &&
+            std::memcmp(completed.data, sample.data(), sample.size()) == 0,
+        "reader A still completes after B finished first");
+}
+
 int main() {
   testInOrderWithPadding();
   testOutOfOrderAndDuplicate();
@@ -388,6 +427,7 @@ int main() {
   testReusedSlotDoesNotBecomeImmediateEvictionVictim();
   testMetadataConflictPreservesValidPartialSample();
   testDataFragDeserialization();
+  testInterleavedRecipientsEachComplete();
   std::printf("=== DataFrag reassembly: %d/%d passed ===\n", total - failed,
               total);
   return failed == 0 ? 0 : 1;
