@@ -98,8 +98,8 @@ const uint16_t REMOTE_SEDP_PORT = 7410;
 // Fast DDS domain-0 user-data port for the configured remote participant.
 const uint16_t REMOTE_USER_DATA_PORT = 7411;
 
-const uint8_t NUM_STATEFUL_READERS = 8;
-const uint8_t NUM_STATEFUL_WRITERS = 8;
+const uint8_t NUM_STATEFUL_READERS = 9; // 3 built-in + 6 user
+const uint8_t NUM_STATEFUL_WRITERS = 9; // 3 built-in + 6 user
 const uint8_t MAX_NUM_PARTICIPANTS = 1;
 const uint8_t NUM_WRITERS_PER_PARTICIPANT = 16;
 const uint8_t NUM_READERS_PER_PARTICIPANT = 16;
