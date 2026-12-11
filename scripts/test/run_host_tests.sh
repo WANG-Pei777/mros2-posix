@@ -58,6 +58,7 @@ run test_qos_compatibility       "${RTPS_INC[@]}" "${T}/test_qos_compatibility.c
 run test_qos_time                "${RTPS_INC[@]}" "${T}/test_qos_time.cpp"
 run test_resource_limits         "${RTPS_INC[@]}" "${T}/test_resource_limits.cpp"
 run test_lifespan                "${RTPS_INC[@]}" "${T}/test_lifespan.cpp"
+run test_deadline_timer          "${RTPS_INC[@]}" "${T}/test_deadline_timer.cpp"
 run test_liveliness_state        "${RTPS_INC[@]}" "${T}/test_liveliness_state.cpp"
 run test_reliability_state       "${RTPS_INC[@]}" "${T}/test_reliability_state.cpp"
 run test_reader_sequence         "${OVERRIDE[@]}" "${PLATFORM_INC[@]}" "${RTPS_INC[@]}" "${T}/test_reader_sequence.cpp"
