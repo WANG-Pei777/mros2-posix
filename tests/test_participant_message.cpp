@@ -2,6 +2,7 @@
  * format: ParticipantMessageData encoding and DATA payload location with
  * inline QoS. */
 
+#include "rtps/messages/DataSubmessageBody.h"
 #include "rtps/messages/ParticipantMessage.h"
 
 #include <array>
@@ -67,6 +68,10 @@ void testKindMapping() {
         "unknown message kinds assert nothing");
 }
 
+constexpr uint8_t kFlagsLittleEndian = 0x01;
+constexpr uint8_t kFlagInlineQos = 0x02;
+constexpr uint8_t kFlagData = 0x04;
+
 void testPayloadWithInlineQos() {
   // DATA body (little endian): extraFlags, octetsToInlineQos=16, readerId,
   // writerId, writerSN, then PID_KEY_HASH(16) + PID_SENTINEL, then payload.
@@ -75,42 +80,87 @@ void testPayloadWithInlineQos() {
   size_t offset = 4 + 16;
   body[offset] = 0x70; // PID_KEY_HASH 0x0070
   body[offset + 2] = 16;
+  body[offset + 4] = 0xab;
   offset += 4 + 16;
   body[offset] = 0x01; // PID_SENTINEL
   offset += 4;
   const auto prefix = makePrefix(0x40);
   rtps::serializeParticipantMessage(prefix, 1, body.data() + offset, 24);
 
-  const uint8_t *payload = nullptr;
-  size_t payloadSize = 0;
-  check(rtps::locateDataPayload(body.data(), body.size(), true, true, payload,
-                                payloadSize) &&
-            payload == body.data() + offset && payloadSize == 24,
+  rtps::DataSubmessageBody parsedBody;
+  check(rtps::parseDataSubmessageBody(
+            body.data(), body.size(),
+            kFlagsLittleEndian | kFlagInlineQos | kFlagData, parsedBody) &&
+            parsedBody.payload == body.data() + offset &&
+            parsedBody.payloadSize == 24,
         "payload located after inline QoS");
+  check(parsedBody.hasKeyHash && parsedBody.keyHash[0] == 0xab &&
+            parsedBody.changeKind() == rtps::ChangeKind_t::ALIVE,
+        "key hash read from inline QoS; no status info means ALIVE");
   rtps::GuidPrefix_t parsed{};
   uint32_t kind = 0;
-  check(rtps::parseParticipantMessage(payload, payloadSize, parsed, kind) &&
+  check(rtps::parseParticipantMessage(parsedBody.payload,
+                                      parsedBody.payloadSize, parsed, kind) &&
             parsed.id == prefix.id,
         "participant message parsed after inline QoS");
 
-  check(rtps::locateDataPayload(body.data(), 4 + 16 + 24, true, false,
-                                payload, payloadSize) &&
-            payload == body.data() + 20,
+  check(rtps::parseDataSubmessageBody(body.data(), 4 + 16 + 24,
+                                      kFlagsLittleEndian | kFlagData,
+                                      parsedBody) &&
+            parsedBody.payload == body.data() + 20 && !parsedBody.hasKeyHash,
         "payload located without inline QoS");
-  check(!rtps::locateDataPayload(body.data(), 4 + 16 + 4 + 8, true, true,
-                                 payload, payloadSize),
+  check(!rtps::parseDataSubmessageBody(
+            body.data(), 4 + 16 + 4 + 8,
+            kFlagsLittleEndian | kFlagInlineQos | kFlagData, parsedBody),
         "truncated inline QoS parameter is rejected");
   std::array<uint8_t, 4 + 16 + 4> noSentinel{};
   noSentinel[2] = 16;
   noSentinel[20] = 0x70;
-  check(!rtps::locateDataPayload(noSentinel.data(), noSentinel.size(), true,
-                                 true, payload, payloadSize),
+  check(!rtps::parseDataSubmessageBody(
+            noSentinel.data(), noSentinel.size(),
+            kFlagsLittleEndian | kFlagInlineQos | kFlagData, parsedBody),
         "inline QoS without a sentinel is rejected");
   std::array<uint8_t, 8> badOffset{};
   badOffset[2] = 200;
-  check(!rtps::locateDataPayload(badOffset.data(), badOffset.size(), true,
-                                 false, payload, payloadSize),
+  check(!rtps::parseDataSubmessageBody(badOffset.data(), badOffset.size(),
+                                       kFlagsLittleEndian | kFlagData,
+                                       parsedBody),
         "octetsToInlineQos past the body is rejected");
+}
+
+void testDisposedInstance() {
+  // A disposed and unregistered SEDP endpoint as Fast DDS announces it:
+  // inline QoS with the key hash and status info, no payload (D=0, K=0).
+  std::array<uint8_t, 4 + 16 + 4 + 16 + 4 + 4 + 4> body{};
+  body[2] = 16;
+  size_t offset = 4 + 16;
+  body[offset] = 0x70; // PID_KEY_HASH
+  body[offset + 2] = 16;
+  body[offset + 4 + 15] = 0x03; // last octet of the key hash
+  offset += 4 + 16;
+  body[offset] = 0x71; // PID_STATUS_INFO
+  body[offset + 2] = 4;
+  body[offset + 4 + 3] = 0x03; // disposed | unregistered, in the last octet
+  offset += 4 + 4;
+  body[offset] = 0x01; // PID_SENTINEL
+
+  rtps::DataSubmessageBody parsedBody;
+  check(rtps::parseDataSubmessageBody(body.data(), body.size(),
+                                      kFlagsLittleEndian | kFlagInlineQos,
+                                      parsedBody),
+        "a disposal without payload is well formed");
+  check(parsedBody.changeKind() == rtps::ChangeKind_t::NOT_ALIVE_DISPOSED &&
+            parsedBody.hasKeyHash && parsedBody.keyHash[15] == 0x03 &&
+            parsedBody.payload == nullptr && parsedBody.payloadSize == 0,
+        "status info marks the instance disposed and the key hash names it");
+
+  body[4 + 16 + 4 + 16 + 4 + 3] = 0x02;
+  check(rtps::parseDataSubmessageBody(body.data(), body.size(),
+                                      kFlagsLittleEndian | kFlagInlineQos,
+                                      parsedBody) &&
+            parsedBody.changeKind() ==
+                rtps::ChangeKind_t::NOT_ALIVE_UNREGISTERED,
+        "unregistered only is reported as unregistered");
 }
 
 }  // namespace
@@ -119,6 +169,7 @@ int main() {
   testRoundTrip();
   testKindMapping();
   testPayloadWithInlineQos();
+  testDisposedInstance();
   std::printf("Participant message: %d/%d passed\n", total - failed, total);
   return failed == 0 ? 0 : 1;
 }
