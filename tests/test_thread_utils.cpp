@@ -1,14 +1,17 @@
 /* Host tests for the thread helpers in rtps/utils/ThreadUtils.h.
- * Built twice: once as a FreeRTOS target (-DOS_IS_FREERTOS) and once without. */
+ * Built three times:
+ *   - without OS_IS_FREERTOS: a thread ends by returning;
+ *   - with OS_IS_FREERTOS only: FreeRTOS names emulated on CMSIS (mros2-posix),
+ *     no real FreeRTOS.h, so a thread still ends by returning;
+ *   - with OS_IS_FREERTOS and TEST_REAL_FREERTOS (the stub then defines
+ *     INC_FREERTOS_H like the real FreeRTOS.h): the task deletes itself. */
 
 #include "rtps/utils/ThreadUtils.h"
 
 #include <cstdio>
 
-#ifdef OS_IS_FREERTOS
 int g_deletedTasks = 0;
 void *g_lastDeletedTask = reinterpret_cast<void *>(1);
-#endif
 
 namespace {
 
@@ -34,11 +37,12 @@ int main() {
   check(rtps::threadCreated(&task), "a non-null handle means the task exists");
 
   rtps::exitCurrentThread();
-#ifdef OS_IS_FREERTOS
+#if defined(OS_IS_FREERTOS) && defined(TEST_REAL_FREERTOS)
   check(g_deletedTasks == 1 && g_lastDeletedTask == nullptr,
         "on FreeRTOS a finished thread deletes itself instead of returning");
 #else
-  check(true, "without FreeRTOS a finished thread simply returns");
+  check(g_deletedTasks == 0,
+        "without a real FreeRTOS a finished thread returns, no vTaskDelete");
 #endif
 
   std::printf("Results: %d/%d passed\n", total - failed, total);

@@ -80,6 +80,38 @@ int main() {
   check(rtps::livelinessAssertionDue(true, 0xFFFFFF00u, 1000, 0x100),
         "assertion schedule survives millisecond wraparound");
 
+  // Lease applied to one matched Writer.
+  check(rtps::writerLeaseMs(0, 500) == 0,
+        "a Reader without a lease monitors no Writer");
+  check(rtps::writerLeaseMs(2000, 500) == 500,
+        "a Writer is lost when its own shorter offered lease runs out");
+  check(rtps::writerLeaseMs(2000, 0) == 2000,
+        "an infinite or unknown offer falls back to the requested lease");
+  check(rtps::writerLeaseMs(2000, 3000) == 2000,
+        "an offer longer than requested never extends the lease");
+  {
+    // Two Writers with different offers: one shared clock, separate leases.
+    rtps::WriterLivelinessState fast;
+    rtps::WriterLivelinessState slow;
+    fast.assertAt(1000);
+    slow.assertAt(1000);
+    check(fast.update(rtps::writerLeaseMs(2000, 500), 1600) ==
+                  LivelinessTransition::LOST &&
+              slow.update(rtps::writerLeaseMs(2000, 1500), 1600) ==
+                  LivelinessTransition::NONE,
+          "each Writer expires on its own offered lease");
+  }
+
+  // Which HEARTBEATs assert a Writer.
+  check(rtps::heartbeatAssertsWriter(false, 0),
+        "a plain HEARTBEAT asserts an AUTOMATIC Writer");
+  check(!rtps::heartbeatAssertsWriter(false, 1) &&
+            !rtps::heartbeatAssertsWriter(false, 2),
+        "a plain HEARTBEAT does not assert a MANUAL_BY_* Writer");
+  check(rtps::heartbeatAssertsWriter(true, 1) &&
+            rtps::heartbeatAssertsWriter(true, 2),
+        "a HEARTBEAT with the liveliness flag asserts a MANUAL_BY_* Writer");
+
   std::printf("Liveliness state: %d/%d passed\n", total - failed, total);
   return failed == 0 ? 0 : 1;
 }

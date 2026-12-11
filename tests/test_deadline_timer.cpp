@@ -72,6 +72,18 @@ int main() {
           "missed periods are counted across the millisecond wrap");
   }
   {
+    // The monitor was late by several periods: one poll counts all of them,
+    // and the next deadline stays on the original period grid.
+    rtps::DeadlineTimer timer;
+    timer.onSample(1000, kPeriod);
+    check(timer.poll(1450, kPeriod) && timer.missedCount() == 4,
+          "one late poll counts every period that ran out");
+    check(!timer.poll(1499, kPeriod) && timer.missedCount() == 4,
+          "the next deadline stays on the period grid");
+    check(timer.poll(1500, kPeriod) && timer.missedCount() == 5,
+          "the following period is counted when it runs out");
+  }
+  {
     rtps::DeadlineTimer timer;
     timer.onSample(1000, 0);
     check(!timer.poll(5000, 0) && timer.missedCount() == 0,

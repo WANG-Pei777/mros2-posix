@@ -163,6 +163,92 @@ void testDisposedInstance() {
         "unregistered only is reported as unregistered");
 }
 
+constexpr uint8_t kFlagKey = 0x08;
+
+void testEdgeCases() {
+  rtps::DataSubmessageBody parsedBody;
+
+  // Big endian (E=0): octetsToInlineQos, PIDs and lengths are big endian;
+  // StatusInfo stays an octet array with the flags in its last octet.
+  std::array<uint8_t, 4 + 16 + 4 + 16 + 4 + 4 + 4> big{};
+  big[3] = 16;
+  size_t offset = 4 + 16;
+  big[offset + 1] = 0x70;
+  big[offset + 3] = 16;
+  big[offset + 4] = 0xcd;
+  offset += 4 + 16;
+  big[offset + 1] = 0x71;
+  big[offset + 3] = 4;
+  big[offset + 4 + 3] = 0x01;
+  offset += 4 + 4;
+  big[offset + 1] = 0x01;
+  check(rtps::parseDataSubmessageBody(big.data(), big.size(), kFlagInlineQos,
+                                      parsedBody) &&
+            parsedBody.hasKeyHash && parsedBody.keyHash[0] == 0xcd &&
+            parsedBody.changeKind() == rtps::ChangeKind_t::NOT_ALIVE_DISPOSED,
+        "big-endian inline QoS: key hash and disposed status read");
+
+  // A key hash parameter shorter than 16 octets is skipped, not read past.
+  std::array<uint8_t, 4 + 16 + 4 + 8 + 4> shortKey{};
+  shortKey[2] = 16;
+  shortKey[20] = 0x70;
+  shortKey[22] = 8;
+  shortKey[24] = 0xee;
+  shortKey[32] = 0x01;
+  check(rtps::parseDataSubmessageBody(shortKey.data(), shortKey.size(),
+                                      kFlagsLittleEndian | kFlagInlineQos,
+                                      parsedBody) &&
+            !parsedBody.hasKeyHash,
+        "a key hash shorter than 16 octets is ignored");
+
+  // A parameter length that is not a multiple of 4 is followed exactly, and
+  // one that runs past the body is rejected.
+  std::array<uint8_t, 4 + 16 + 4 + 3 + 4> oddLength{};
+  oddLength[2] = 16;
+  oddLength[20] = 0x99;
+  oddLength[22] = 3;
+  oddLength[27] = 0x01;
+  check(rtps::parseDataSubmessageBody(oddLength.data(), oddLength.size(),
+                                      kFlagsLittleEndian | kFlagInlineQos,
+                                      parsedBody),
+        "an unknown parameter of odd length is skipped");
+  oddLength[22] = 4;
+  check(!rtps::parseDataSubmessageBody(oddLength.data(), oddLength.size(),
+                                       kFlagsLittleEndian | kFlagInlineQos,
+                                       parsedBody),
+        "a parameter running into the end of the body is rejected");
+
+  // K flag without D flag: the payload is the serialized key. Without a
+  // status it is no sample (INVALID); with one it is the status change.
+  std::array<uint8_t, 4 + 16 + 20> keyOnly{};
+  keyOnly[2] = 16;
+  check(rtps::parseDataSubmessageBody(keyOnly.data(), keyOnly.size(),
+                                      kFlagsLittleEndian | kFlagKey,
+                                      parsedBody) &&
+            parsedBody.keyOnly && parsedBody.payloadSize == 20 &&
+            parsedBody.changeKind() == rtps::ChangeKind_t::INVALID,
+        "key-only DATA without status is not an ALIVE sample");
+  check(rtps::parseDataSubmessageBody(keyOnly.data(), keyOnly.size(),
+                                      kFlagsLittleEndian | kFlagData,
+                                      parsedBody) &&
+            !parsedBody.keyOnly &&
+            parsedBody.changeKind() == rtps::ChangeKind_t::ALIVE,
+        "DATA with the D flag is an ALIVE sample");
+
+  std::array<uint8_t, 4 + 16 + 4 + 4 + 4 + 20> keyDisposed{};
+  keyDisposed[2] = 16;
+  keyDisposed[20] = 0x71;
+  keyDisposed[22] = 4;
+  keyDisposed[27] = 0x01;
+  keyDisposed[28] = 0x01;
+  check(rtps::parseDataSubmessageBody(
+            keyDisposed.data(), keyDisposed.size(),
+            kFlagsLittleEndian | kFlagInlineQos | kFlagKey, parsedBody) &&
+            parsedBody.changeKind() == rtps::ChangeKind_t::NOT_ALIVE_DISPOSED &&
+            !parsedBody.hasKeyHash && parsedBody.payloadSize == 20,
+        "key-only disposal without key hash is still a disposal");
+}
+
 }  // namespace
 
 int main() {
@@ -170,6 +256,7 @@ int main() {
   testKindMapping();
   testPayloadWithInlineQos();
   testDisposedInstance();
+  testEdgeCases();
   std::printf("Participant message: %d/%d passed\n", total - failed, total);
   return failed == 0 ? 0 : 1;
 }

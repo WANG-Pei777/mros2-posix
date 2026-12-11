@@ -71,6 +71,9 @@ void testNotADisposal() {
   check(!rtps::disposedEndpointGuid(rtps::ChangeKind_t::NOT_ALIVE_DISPOSED,
                                     keyHash.data(), makePrefix(0x20), guid),
         "a participant cannot dispose another participant's endpoint");
+  check(!rtps::disposedEndpointGuid(rtps::ChangeKind_t::INVALID,
+                                    keyHash.data(), prefix, guid),
+        "a key-only change without status is not a disposal");
 }
 
 }  // namespace

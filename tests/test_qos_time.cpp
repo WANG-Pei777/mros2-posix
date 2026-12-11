@@ -19,6 +19,17 @@ void expect(bool condition, const char *name) {
 } // namespace
 
 int main() {
+  expect(rtps::qosDurationToMs(0x7fffffff, 0xffffffff) == 0,
+         "DURATION_INFINITE is no lease (0)");
+  expect(rtps::qosDurationToMs(2, 0) == 2000, "whole seconds convert");
+  expect(rtps::qosDurationToMs(0, rtps::rtpsFractionFromMilliseconds(50)) == 50 &&
+             rtps::qosDurationToMs(1, rtps::rtpsFractionFromMilliseconds(500)) ==
+                 1500 &&
+             rtps::qosDurationToMs(0, rtps::rtpsFractionFromMilliseconds(999)) ==
+                 999,
+         "an RTPS fraction from milliseconds converts back exactly");
+  expect(rtps::qosDurationToMs(4294967, 0) == 0,
+         "a duration that does not fit in milliseconds is treated as infinite");
   expect(rtps::rtpsFractionFromMilliseconds(0) == 0,
          "zero milliseconds has zero RTPS fraction");
   expect(rtps::rtpsFractionFromMilliseconds(50) == 214748365,
