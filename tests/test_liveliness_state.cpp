@@ -73,12 +73,16 @@ int main() {
         "an infinite lease never asserts on the wire");
   check(rtps::livelinessAssertionDue(false, 0, 1000, 0),
         "a finite lease asserts immediately the first time");
-  check(!rtps::livelinessAssertionDue(true, 0, 1000, 499),
-        "no assertion before half the lease");
-  check(rtps::livelinessAssertionDue(true, 0, 1000, 500),
-        "assertion due at half the lease");
-  check(rtps::livelinessAssertionDue(true, 0xFFFFFF00u, 1000, 0x100),
+  check(!rtps::livelinessAssertionDue(true, 0, 1000, 249),
+        "no assertion before a quarter of the lease");
+  check(rtps::livelinessAssertionDue(true, 0, 1000, 250),
+        "assertion due at a quarter of the lease");
+  check(!rtps::livelinessAssertionDue(true, 0xFFFFFF00u, 1000, 0xFFFFFFF0u) &&
+            rtps::livelinessAssertionDue(true, 0xFFFFFF00u, 1000, 0x10),
         "assertion schedule survives millisecond wraparound");
+  check(rtps::livelinessAssertionPeriodMs(2) == 1 &&
+            rtps::livelinessAssertionPeriodMs(3) == 1,
+        "a very short lease is still asserted every millisecond");
 
   // Lease applied to one matched Writer.
   check(rtps::writerLeaseMs(0, 500) == 0,
