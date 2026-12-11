@@ -76,6 +76,15 @@ MC="${ROOT}/mros2/embeddedRTPS/thirdparty/Micro-CDR"
 run test_topic_data_roundtrip     "${OVERRIDE[@]}" "${PLATFORM_INC[@]}" "${RTPS_INC[@]}" -I"${MC}/src/c" "${T}/test_topic_data_roundtrip.cpp" \
     "${ROOT}/mros2/embeddedRTPS/src/discovery/TopicData.cpp" "${ROOT}/mros2/embeddedRTPS/src/messages/MessageTypes.cpp" \
     "${MC}/src/c/common.c" "${MC}/src/c/types/basic.c" "${MC}/src/c/types/array.c" "${MC}/src/c/types/string.c" "${MC}/src/c/types/sequence.c"
+# Real Participant, SEDPAgent and SPDPAgent sources against lwip-posix headers;
+# the test supplies the lwIP and CMSIS functions they call.
+E="${ROOT}/mros2/embeddedRTPS/src"
+LWIP_INC=(-I"${ROOT}/lwip-posix/public/include/posix" -I"${ROOT}/lwip-posix/public/include/lwip" -I"${ROOT}/lwip-posix/public/include/system")
+run test_discovery_cleanup      -DOS_POSIX -include "${ROOT}/platform/cmsis_cxx/cmsis_impl_types.h" -I"${ROOT}/cmsis-posix/public/include" "${LWIP_INC[@]}" \
+    -I"${ROOT}/include" -I"${ROOT}/mros2/include" -I"${ROOT}/mros2/embeddedRTPS/include" -I"${MC}/include" -I"${MC}/src/c" "${T}/test_discovery_cleanup.cpp" \
+    "${E}/entities/Participant.cpp" "${E}/discovery/SEDPAgent.cpp" "${E}/discovery/SPDPAgent.cpp" "${E}/discovery/ParticipantProxyData.cpp" \
+    "${E}/discovery/TopicData.cpp" "${E}/messages/MessageReceiver.cpp" "${E}/messages/MessageTypes.cpp" \
+    "${MC}/src/c/common.c" "${MC}/src/c/types/basic.c" "${MC}/src/c/types/array.c" "${MC}/src/c/types/string.c" "${MC}/src/c/types/sequence.c"
 run test_benchmark_telemetry_math -I"${ROOT}/platform/benchmark_telemetry/include" "${T}/test_benchmark_telemetry_math.cpp"
 run test_depth_only_overloads   -I"${T}/depth_overload_stubs" -I"${ROOT}/mros2/include" -I"${ROOT}/mros2/embeddedRTPS/include" -I"${ROOT}/tests/stubs" -include "${ROOT}/platform/cmsis_cxx/cmsis_impl_types.h" -I"${ROOT}/cmsis-posix/public/include" -I"${ROOT}/include" "${T}/test_depth_only_overloads.cpp"
 
@@ -84,4 +93,8 @@ run test_esp_compat             -I"${ROOT}/platform/esp_compat/include" -I"${ROO
 
 echo
 echo "host tests: ${pass} passed, ${fail} failed, ${skipped} filtered out"
+if [[ $((pass + fail)) -eq 0 ]]; then
+  echo "no test matches '${FILTER}'" >&2
+  exit 1
+fi
 [[ ${fail} -eq 0 ]]
