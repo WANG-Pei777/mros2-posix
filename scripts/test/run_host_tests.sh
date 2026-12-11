@@ -67,6 +67,8 @@ run test_fragmentation_capability "${RTPS_INC[@]}" "${T}/test_fragmentation_capa
 run test_rtps_messages           "${RTPS_INC[@]}" "${PLATFORM_INC[@]}" "${T}/test_rtps_messages.cpp"
 run test_participant_message     "${RTPS_INC[@]}" "${PLATFORM_INC[@]}" "${T}/test_participant_message.cpp"
 run test_sequence_number_set    "${RTPS_INC[@]}" "${PLATFORM_INC[@]}" "${T}/test_sequence_number_set.cpp" "${ROOT}/mros2/embeddedRTPS/src/messages/MessageTypes.cpp"
+run test_thread_utils           -I"${ROOT}/tests/thread_stubs" -I"${ROOT}/mros2/embeddedRTPS/include" "${T}/test_thread_utils.cpp"
+run test_thread_utils_freertos  -DOS_IS_FREERTOS -I"${ROOT}/tests/thread_stubs" -I"${ROOT}/mros2/embeddedRTPS/include" "${T}/test_thread_utils.cpp"
 MC="${ROOT}/mros2/embeddedRTPS/thirdparty/Micro-CDR"
 run test_topic_data_roundtrip     "${OVERRIDE[@]}" "${PLATFORM_INC[@]}" "${RTPS_INC[@]}" -I"${MC}/src/c" "${T}/test_topic_data_roundtrip.cpp" \
     "${ROOT}/mros2/embeddedRTPS/src/discovery/TopicData.cpp" "${ROOT}/mros2/embeddedRTPS/src/messages/MessageTypes.cpp" \
