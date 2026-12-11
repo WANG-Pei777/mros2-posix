@@ -67,6 +67,7 @@ run test_data_fragment_reassembly "${RTPS_INC[@]}" "${T}/test_data_fragment_reas
 run test_fragmentation_capability "${RTPS_INC[@]}" "${T}/test_fragmentation_capability.cpp"
 run test_rtps_messages           "${RTPS_INC[@]}" "${PLATFORM_INC[@]}" "${T}/test_rtps_messages.cpp"
 run test_participant_message     "${RTPS_INC[@]}" "${PLATFORM_INC[@]}" "${T}/test_participant_message.cpp"
+run test_endpoint_disposal      "${RTPS_INC[@]}" "${PLATFORM_INC[@]}" "${T}/test_endpoint_disposal.cpp"
 run test_sequence_number_set    "${RTPS_INC[@]}" "${PLATFORM_INC[@]}" "${T}/test_sequence_number_set.cpp" "${ROOT}/mros2/embeddedRTPS/src/messages/MessageTypes.cpp"
 run test_thread_utils           -I"${ROOT}/tests/thread_stubs" -I"${ROOT}/mros2/embeddedRTPS/include" "${T}/test_thread_utils.cpp"
 run test_thread_utils_freertos  -DOS_IS_FREERTOS -I"${ROOT}/tests/thread_stubs" -I"${ROOT}/mros2/embeddedRTPS/include" "${T}/test_thread_utils.cpp"
