@@ -78,24 +78,38 @@ const GuidPrefix_t BASE_GUID_PREFIX{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12};
 const uint8_t DOMAIN_ID = 0; // 230 possible with UDP
 const uint8_t NUM_STATELESS_WRITERS = 4;
 const uint8_t NUM_STATELESS_READERS = 4;
-// This deployment reaches the ROS 2 host through one configured unicast peer
-// (embeddedRTPS: rtps/discovery/StaticPeerDiscovery.h, off by default).
-#define RTPS_STATIC_PEER_DISCOVERY 1
-// Pre-configured remote participant (the ROS 2 host) for SEDP unicast discovery.
-// Put the host's address in include/rtps/config_local.h (not tracked by git).
-// The fallback value below is only a public placeholder.
+// Static-peer discovery (embeddedRTPS: rtps/discovery/StaticPeerDiscovery.h)
+// reaches one configured ROS 2 host by unicast, for networks that drop UDP
+// multicast. It is on only when include/rtps/config_local.h exists and names
+// that host, as REMOTE_PARTICIPANT_IP; without the file this is a plain
+// multicast deployment and no packet goes to a fixed address.
+// Put the host's address there (the file is not tracked by git).
 #if defined(__has_include)
 #if __has_include("config_local.h")
 #include "config_local.h"
-#else
+#ifndef RTPS_STATIC_PEER_DISCOVERY
+#define RTPS_STATIC_PEER_DISCOVERY 1
+#endif
+#endif
+#endif
+#ifndef RTPS_STATIC_PEER_DISCOVERY
+#define RTPS_STATIC_PEER_DISCOVERY 0
+// Unused without static-peer discovery.
 const std::array<uint8_t, 4> REMOTE_PARTICIPANT_IP{192, 168, 0, 2};
 #endif
-#else
-const std::array<uint8_t, 4> REMOTE_PARTICIPANT_IP{192, 168, 0, 2};
-#endif
-const uint16_t REMOTE_SPDP_PORT = 7401;
+// Ports of the configured remote participant, for domain 0 and its first
+// participant (participantId 0), as DDSI-RTPS 9.6.1.1 assigns them with the
+// default PB 7400, DG 250, PG 2, d0 0, d1 10, d3 11:
+//   SPDP (metatraffic multicast) 7400 = PB + DG * domain + d0
+//   SEDP (metatraffic unicast)   7410 = PB + DG * domain + d1 + PG * id
+//   user data (unicast)          7411 = PB + DG * domain + d3 + PG * id
+// Fast DDS binds 7400 on all addresses with address reuse, so it also takes
+// the unicast SPDP announcement the board sends when the network drops
+// multicast. With several host processes on the same port, Linux hands a
+// unicast datagram to only one of them; participants other than the first
+// are then discovered only through their own announcements.
+const uint16_t REMOTE_SPDP_PORT = 7400;
 const uint16_t REMOTE_SEDP_PORT = 7410;
-// Fast DDS domain-0 user-data port for the configured remote participant.
 const uint16_t REMOTE_USER_DATA_PORT = 7411;
 
 const uint8_t NUM_STATEFUL_READERS = 9; // 3 built-in + 6 user
