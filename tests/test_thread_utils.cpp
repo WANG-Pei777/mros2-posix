@@ -8,12 +8,18 @@
 
 #include "rtps/utils/ThreadUtils.h"
 
+#include <atomic>
 #include <cstdio>
 
 int g_deletedTasks = 0;
 void *g_lastDeletedTask = reinterpret_cast<void *>(1);
+int g_sleepCalls = 0;
+unsigned g_shortestSleepMs = ~0U;
+void (*g_onSleep)() = nullptr;
 
 namespace {
+
+std::atomic<bool> taskActive{true};
 
 int total = 0;
 int failed = 0;
@@ -44,6 +50,17 @@ int main() {
   check(g_deletedTasks == 0,
         "without a real FreeRTOS a finished thread returns, no vTaskDelete");
 #endif
+
+  // The task clears its flag during the third sleep of the waiting task.
+  g_onSleep = [] {
+    if (g_sleepCalls == 3) {
+      taskActive.store(false);
+    }
+  };
+  rtps::waitForThreadExit(taskActive);
+  check(g_sleepCalls == 3, "waitForThreadExit() returns once the flag is clear");
+  check(g_shortestSleepMs >= 10,
+        "each check sleeps at least one tick of a 100 Hz FreeRTOS tick");
 
   std::printf("Results: %d/%d passed\n", total - failed, total);
   return failed == 0 ? 0 : 1;

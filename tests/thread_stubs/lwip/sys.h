@@ -14,4 +14,17 @@ inline void vTaskDelete(void *task) {
   ++g_deletedTasks;
   g_lastDeletedTask = task;
 }
+// Records each sleep and lets the test end a wait from inside it.
+extern int g_sleepCalls;
+extern unsigned g_shortestSleepMs;
+extern void (*g_onSleep)();
+inline void sys_msleep(unsigned ms) {
+  ++g_sleepCalls;
+  if (ms < g_shortestSleepMs) {
+    g_shortestSleepMs = ms;
+  }
+  if (g_onSleep != nullptr) {
+    g_onSleep();
+  }
+}
 #endif

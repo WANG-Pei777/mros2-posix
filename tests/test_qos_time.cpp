@@ -41,16 +41,27 @@ int main() {
   expect(rtps::rtpsFractionFromMilliseconds(1000) == 0,
          "whole seconds have zero RTPS fraction");
 
-  expect(rtps::deadlineMissedPeriods(99, 100, 50) == 0,
-         "deadline remains pending before boundary");
-  expect(rtps::deadlineMissedPeriods(100, 100, 50) == 1,
-         "deadline misses at exact boundary");
-  expect(rtps::deadlineMissedPeriods(249, 100, 50) == 3,
-         "deadline catch-up counts every complete period");
-  expect(rtps::deadlineMissedPeriods(1000, 100, 0) == 0,
+  expect(rtps::deadlineMissedPeriods(99, 100) == 0,
+         "a sample before the deadline is on time");
+  expect(rtps::deadlineMissedPeriods(100, 100) == 0,
+         "a sample exactly at the deadline is on time");
+  expect(rtps::deadlineMissedPeriods(101, 100) == 1,
+         "the deadline is missed once the time is past it");
+  expect(rtps::deadlineMissedPeriods(200, 100) == 1 &&
+             rtps::deadlineMissedPeriods(201, 100) == 2,
+         "every later deadline is also on time at its exact boundary");
+  expect(rtps::deadlineMissedPeriods(1000, 0) == 0,
          "disabled deadline never reports a miss");
-  expect(rtps::deadlineMissedPeriods(2, UINT32_MAX - 5, 10) == 1,
-         "deadline boundary survives clock wrap");
+  constexpr uint32_t kThirtyDaysMs = 30U * 24U * 60U * 60U * 1000U;
+  expect(rtps::deadlineMissedPeriods(1, kThirtyDaysMs) == 0 &&
+             rtps::deadlineMissedPeriods(kThirtyDaysMs, kThirtyDaysMs) == 0 &&
+             rtps::deadlineMissedPeriods(uint64_t{kThirtyDaysMs} + 1,
+                                         kThirtyDaysMs) == 1,
+         "a 30-day deadline runs out only after 30 days");
+  expect(rtps::deadlineMissedPeriods(UINT32_MAX, UINT32_MAX) == 0 &&
+             rtps::deadlineMissedPeriods(uint64_t{UINT32_MAX} + 1,
+                                         UINT32_MAX) == 1,
+         "the longest millisecond deadline runs out after its period");
 
   expect(rtps::qosLeaseAlive(100, 50, 149),
          "liveliness remains alive before lease boundary");

@@ -158,6 +158,16 @@ void sys_mutex_unlock(sys_mutex_t *mutex) {
 sys_thread_t sys_thread_new(const char *, lwip_thread_fn, void *, int, int) {
   return nullptr;
 }
+// No task is started here, so the SPDP wake-up semaphore is never waited on.
+err_t sys_sem_new(sys_sem_t *sem, u8_t) {
+  static int token;
+  *sem = &token;
+  return ERR_OK;
+}
+void sys_sem_free(sys_sem_t *sem) { *sem = nullptr; }
+void sys_sem_signal(sys_sem_t *) {}
+u32_t sys_arch_sem_wait(sys_sem_t *, u32_t) { return SYS_ARCH_TIMEOUT; }
+void sys_msleep(u32_t) {}
 uint32_t osKernelGetTickCount(void) { return fakeTicks; }
 osStatus_t osDelay(uint32_t) { return osOK; }
 char *ip4addr_ntoa(const ip4_addr_t *) {
