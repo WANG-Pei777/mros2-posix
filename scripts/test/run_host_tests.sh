@@ -80,7 +80,9 @@ run test_topic_data_roundtrip     "${OVERRIDE[@]}" "${PLATFORM_INC[@]}" "${RTPS_
 # the test supplies the lwIP and CMSIS functions they call.
 E="${ROOT}/mros2/embeddedRTPS/src"
 LWIP_INC=(-I"${ROOT}/lwip-posix/public/include/posix" -I"${ROOT}/lwip-posix/public/include/lwip" -I"${ROOT}/lwip-posix/public/include/system")
-run test_discovery_cleanup      -DOS_POSIX -include "${ROOT}/platform/cmsis_cxx/cmsis_impl_types.h" -I"${ROOT}/cmsis-posix/public/include" "${LWIP_INC[@]}" \
+# Static-peer discovery stays off even when a local config_local.h turns it
+# on: the test covers discovery cleanup and links no UDP send path.
+run test_discovery_cleanup      -DOS_POSIX -DRTPS_STATIC_PEER_DISCOVERY=0 -include "${ROOT}/platform/cmsis_cxx/cmsis_impl_types.h" -I"${ROOT}/cmsis-posix/public/include" "${LWIP_INC[@]}" \
     -I"${ROOT}/include" -I"${ROOT}/mros2/include" -I"${ROOT}/mros2/embeddedRTPS/include" -I"${MC}/include" -I"${MC}/src/c" "${T}/test_discovery_cleanup.cpp" \
     "${E}/entities/Participant.cpp" "${E}/discovery/SEDPAgent.cpp" "${E}/discovery/SPDPAgent.cpp" "${E}/discovery/ParticipantProxyData.cpp" \
     "${E}/discovery/TopicData.cpp" "${E}/messages/MessageReceiver.cpp" "${E}/messages/MessageTypes.cpp" \
