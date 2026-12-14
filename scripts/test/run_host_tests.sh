@@ -111,10 +111,15 @@ run test_discovery_cleanup      -DOS_POSIX -DRTPS_STATIC_PEER_DISCOVERY=0 -inclu
     "${MC}/src/c/common.c" "${MC}/src/c/types/basic.c" "${MC}/src/c/types/array.c" "${MC}/src/c/types/string.c" "${MC}/src/c/types/sequence.c"
 # Real Domain, ThreadPool and UdpDriver as well: the test runs the tasks on
 # std::thread, can make their creation fail, and captures every datagram.
-run test_domain_lifecycle       -DOS_POSIX -include "${ROOT}/platform/cmsis_cxx/cmsis_impl_types.h" -I"${ROOT}/cmsis-posix/public/include" "${LWIP_INC[@]}" \
-    -I"${ROOT}/include" -I"${ROOT}/mros2/include" -I"${ROOT}/mros2/mros2_msgs" -I"${ROOT}/mros2/embeddedRTPS/include" -I"${MC}/include" -I"${MC}/src/c" "${T}/test_domain_lifecycle.cpp" \
+RTPS_HOST=(-DOS_POSIX -include "${ROOT}/platform/cmsis_cxx/cmsis_impl_types.h" -I"${ROOT}/cmsis-posix/public/include" "${LWIP_INC[@]}" \
+    -I"${ROOT}/include" -I"${ROOT}/mros2/include" -I"${ROOT}/mros2/mros2_msgs" -I"${ROOT}/mros2/embeddedRTPS/include" -I"${MC}/include" -I"${MC}/src/c" -I"${T}/support" \
+    "${T}/support/host_lwip.cpp" \
     "${E}"/entities/*.cpp "${E}"/discovery/*.cpp "${E}"/messages/*.cpp "${E}/ThreadPool.cpp" "${E}/communication/UdpDriver.cpp" "${E}/storages/PBufWrapper.cpp" \
-    "${MC}/src/c/common.c" "${MC}/src/c/types/basic.c" "${MC}/src/c/types/array.c" "${MC}/src/c/types/string.c" "${MC}/src/c/types/sequence.c"
+    "${MC}/src/c/common.c" "${MC}/src/c/types/basic.c" "${MC}/src/c/types/array.c" "${MC}/src/c/types/string.c" "${MC}/src/c/types/sequence.c")
+run test_domain_lifecycle       "${RTPS_HOST[@]}" "${T}/test_domain_lifecycle.cpp"
+# The real mros2.cpp on the same host lwIP: shutdown() with two active
+# subscriptions, a running callback, QoS events and publishers.
+run test_mros2_shutdown         "${RTPS_HOST[@]}" -I"${T}/mros2_shutdown" "${ROOT}/mros2/src/mros2.cpp" "${T}/test_mros2_shutdown.cpp"
 run test_benchmark_telemetry_math -I"${ROOT}/platform/benchmark_telemetry/include" "${T}/test_benchmark_telemetry_math.cpp"
 run test_depth_only_overloads   -I"${T}/depth_overload_stubs" -I"${ROOT}/mros2/include" -I"${ROOT}/mros2/embeddedRTPS/include" -I"${ROOT}/tests/stubs" -include "${ROOT}/platform/cmsis_cxx/cmsis_impl_types.h" -I"${ROOT}/cmsis-posix/public/include" -I"${ROOT}/include" "${T}/test_depth_only_overloads.cpp"
 
