@@ -55,6 +55,28 @@ run() {
 T="${ROOT}/tests"
 run test_qos                     -I"${ROOT}/mros2/include" -I"${ROOT}/tests/stubs" "${T}/test_qos.cpp"
 run test_qos_compatibility       "${RTPS_INC[@]}" "${T}/test_qos_compatibility.cpp"
+# C++14 on purpose (a later -std wins): the decoder selection must not need
+# C++17, and an Image and a legacy header subscription must both compile.
+run test_message_decode          -std=c++14 -I"${ROOT}/mros2/include" -I"${ROOT}/mros2/mros2_msgs" "${T}/test_message_decode.cpp"
+run test_callback_gate           -I"${ROOT}/mros2/include" "${T}/test_callback_gate.cpp"
+run test_serialized_sample       -I"${ROOT}/mros2/include" -I"${ROOT}/mros2/mros2_msgs" "${T}/test_serialized_sample.cpp"
+# Headers generated from tests/msg_fixtures with the current generator.
+GEN="${OUT}/generated"
+rm -rf "${GEN}" && mkdir -p "${GEN}" && cp -R "${T}/msg_fixtures/." "${GEN}/"
+generated=1
+for fixture in StringFixture SizeFixture NestedFixture; do
+  if ! (cd "${GEN}" && python3 "${ROOT}/mros2/mros2_header_generator/header_generator.py" \
+        "mros2_test_msgs/msg/${fixture}.msg") >>"${OUT}/generate_fixture.log" 2>&1; then
+    generated=0
+  fi
+done
+if [[ ${generated} -eq 1 ]]; then
+  run test_generated_strings     -I"${GEN}" "${T}/test_generated_strings.cpp"
+  run test_generated_size        -I"${GEN}" -I"${ROOT}/mros2/include" "${T}/test_generated_size.cpp"
+else
+  echo "[BUILD FAIL] generated message tests: header generation failed (see ${OUT}/generate_fixture.log)"
+  fail=$((fail + 1))
+fi
 run test_qos_time                "${RTPS_INC[@]}" "${T}/test_qos_time.cpp"
 run test_resource_limits         "${RTPS_INC[@]}" "${T}/test_resource_limits.cpp"
 run test_lifespan                "${RTPS_INC[@]}" "${T}/test_lifespan.cpp"
@@ -90,7 +112,7 @@ run test_discovery_cleanup      -DOS_POSIX -DRTPS_STATIC_PEER_DISCOVERY=0 -inclu
 # Real Domain, ThreadPool and UdpDriver as well: the test runs the tasks on
 # std::thread, can make their creation fail, and captures every datagram.
 run test_domain_lifecycle       -DOS_POSIX -include "${ROOT}/platform/cmsis_cxx/cmsis_impl_types.h" -I"${ROOT}/cmsis-posix/public/include" "${LWIP_INC[@]}" \
-    -I"${ROOT}/include" -I"${ROOT}/mros2/include" -I"${ROOT}/mros2/embeddedRTPS/include" -I"${MC}/include" -I"${MC}/src/c" "${T}/test_domain_lifecycle.cpp" \
+    -I"${ROOT}/include" -I"${ROOT}/mros2/include" -I"${ROOT}/mros2/mros2_msgs" -I"${ROOT}/mros2/embeddedRTPS/include" -I"${MC}/include" -I"${MC}/src/c" "${T}/test_domain_lifecycle.cpp" \
     "${E}"/entities/*.cpp "${E}"/discovery/*.cpp "${E}"/messages/*.cpp "${E}/ThreadPool.cpp" "${E}/communication/UdpDriver.cpp" "${E}/storages/PBufWrapper.cpp" \
     "${MC}/src/c/common.c" "${MC}/src/c/types/basic.c" "${MC}/src/c/types/array.c" "${MC}/src/c/types/string.c" "${MC}/src/c/types/sequence.c"
 run test_benchmark_telemetry_math -I"${ROOT}/platform/benchmark_telemetry/include" "${T}/test_benchmark_telemetry_math.cpp"

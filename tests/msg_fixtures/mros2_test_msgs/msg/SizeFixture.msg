@@ -1,0 +1,10 @@
+uint8 flag
+uint32 id
+string text
+int16 small
+float64 value
+int16[] shorts
+float64[] doubles
+string[] names
+uint16[3] triple
+bool done

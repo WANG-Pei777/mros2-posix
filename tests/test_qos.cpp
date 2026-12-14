@@ -555,6 +555,98 @@ static void test_compatible_transient_offered_volatile_requested() {
         "TRANSIENT_LOCAL offered + VOLATILE requested = compatible");
 }
 
+// Deadline and Liveliness lease: the offered duration must not be longer
+// than the requested one, and infinite is longer than any finite duration.
+// The same cases embeddedRTPS uses to match remote endpoints.
+static void check_duration_case(mros2::Duration mros2::QoSProfile::*field,
+                                const char *name, mros2::Duration offered_value,
+                                mros2::Duration requested_value, bool expected,
+                                const char *label) {
+  using namespace mros2;
+  QoSProfile offered = QoSProfile::reliable();
+  QoSProfile requested = QoSProfile::reliable();
+  offered.*field = offered_value;
+  requested.*field = requested_value;
+  char text[160];
+  snprintf(text, sizeof(text), "%s %s = %s", name, label,
+           expected ? "compatible" : "incompatible");
+  check(QoSPolicy::is_compatible(offered, requested) == expected, text);
+}
+
+static void test_compatibility_deadline_and_lease() {
+  using namespace mros2;
+  struct Field {
+    Duration QoSProfile::*member;
+    const char *name;
+  };
+  const Field fields[] = {
+      {&QoSProfile::deadline, "deadline"},
+      {&QoSProfile::liveliness_lease_duration, "lease"},
+  };
+  for (const Field &f : fields) {
+    check_duration_case(f.member, f.name, Duration::from_ms(50),
+                        Duration::from_ms(100), true,
+                        "offered 50 ms, requested 100 ms");
+    check_duration_case(f.member, f.name, Duration::from_ms(100),
+                        Duration::from_ms(100), true,
+                        "offered 100 ms, requested 100 ms");
+    check_duration_case(f.member, f.name, Duration::from_ms(200),
+                        Duration::from_ms(100), false,
+                        "offered 200 ms, requested 100 ms");
+    check_duration_case(f.member, f.name, Duration::from_sec(2),
+                        Duration::from_sec(1), false,
+                        "offered 2 s, requested 1 s");
+    check_duration_case(f.member, f.name, Duration::from_sec(1),
+                        Duration::from_sec(2), true,
+                        "offered 1 s, requested 2 s");
+    check_duration_case(f.member, f.name, Duration::infinite(),
+                        Duration::from_ms(100), false,
+                        "offered infinite, requested 100 ms");
+    check_duration_case(f.member, f.name, Duration::from_ms(100),
+                        Duration::infinite(), true,
+                        "offered 100 ms, requested infinite");
+    check_duration_case(f.member, f.name, Duration::infinite(),
+                        Duration::infinite(), true,
+                        "infinite on both sides");
+  }
+
+  // Either policy alone makes the pair incompatible.
+  QoSProfile offered = QoSProfile::reliable();
+  QoSProfile requested = QoSProfile::reliable();
+  offered.deadline = Duration::from_ms(50);
+  requested.deadline = Duration::from_ms(100);
+  offered.liveliness_lease_duration = Duration::from_sec(2);
+  requested.liveliness_lease_duration = Duration::from_sec(1);
+  check(!QoSPolicy::is_compatible(offered, requested),
+        "deadline compatible but lease not = incompatible");
+}
+
+static void test_reader_rejects_resource_limits() {
+  using namespace mros2;
+  QoSProfile qos = QoSProfile::reliable();
+  check(QoSPolicy::validate_reader(qos), "reader without limits is valid");
+  qos.max_samples = qos.depth;
+  check(!QoSPolicy::validate_reader(qos) && QoSPolicy::validate(qos),
+        "reader rejects max_samples it would not enforce");
+  qos.max_samples = 0;
+  qos.max_bytes = 512;
+  check(!QoSPolicy::validate_reader(qos),
+        "reader rejects max_bytes it would not enforce");
+
+  // is_compatible() checks the request as create_subscription() does, and
+  // the offer as create_publisher() does: limits are a publisher setting.
+  QoSProfile offered = QoSProfile::reliable();
+  QoSProfile requested = QoSProfile::reliable();
+  requested.max_samples = requested.depth;
+  check(!QoSPolicy::is_compatible(offered, requested),
+        "a request with subscriber Resource Limits is not compatible");
+  requested.max_samples = 0;
+  offered.max_samples = offered.depth;
+  offered.max_bytes = 4096;
+  check(QoSPolicy::is_compatible(offered, requested),
+        "an offer with publisher Resource Limits is compatible");
+}
+
 // ============================================================
 // Main
 // ============================================================
@@ -605,6 +697,8 @@ int main() {
   test_compatible_reliable_reliable();
   test_incompatible_best_effort_offered_reliable_requested();
   test_compatible_best_effort_best_effort();
+  test_compatibility_deadline_and_lease();
+  test_reader_rejects_resource_limits();
   test_compatible_reliable_offered_best_effort_requested();
   test_incompatible_volatile_offered_transient_requested();
   test_compatible_transient_offered_volatile_requested();

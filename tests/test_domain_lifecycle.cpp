@@ -1,5 +1,6 @@
-/* Host tests for the Domain task lifecycle and the HEARTBEAT that follows a
- * ParticipantMessage assertion.
+/* Host tests for the Domain task lifecycle, the HEARTBEAT that follows a
+ * ParticipantMessage assertion, and the payload check a Reader runs before
+ * an mros2 subscription callback.
  *
  * The real Domain, ThreadPool, UdpDriver, Participant, SPDP and SEDP sources
  * are built against the lwip-posix headers. This file supplies the lwIP
@@ -32,6 +33,16 @@
 #include "rtps/messages/ParticipantMessage.h"
 #undef private
 #undef protected
+
+// mros2's payload check for a subscription, run by the real Reader.
+namespace message_traits {
+template <class T>
+struct TypeName {
+  static const char *value();
+};
+}  // namespace message_traits
+#include "mros2/message_decode.h"
+#include "std_msgs/msg/int32.hpp"
 
 #include "lwip/igmp.h"
 #include "lwip/netif.h"
@@ -729,6 +740,85 @@ void testWorkerFailureStartsNothingElse() {
 
 }  // namespace
 
+// ---- Reader payload check ---------------------------------------------------
+
+int deliveredInt32 = 0;
+int32_t lastInt32 = 0;
+int payloadCheckCallee = 0;
+
+void deliverInt32(void *, const rtps::ReaderCacheChange &change) {
+  ++deliveredInt32;
+  std_msgs::msg::Int32 message;
+  if (mros2::copyMessageFromBoundedBuffer(message, change.getData() + 4,
+                                          change.getDataSize() - 4U)) {
+    lastInt32 = message.data;
+  }
+}
+
+// What Subscriber::payload_validator<std_msgs::msg::Int32> does.
+bool checkInt32Payload(void *callee, const rtps::ReaderCacheChange &change) {
+  return callee != nullptr &&
+         mros2::validateSerializedPayload<std_msgs::msg::Int32>(
+             change.getData(), change.getDataSize());
+}
+
+// A bundled std_msgs/Int32 subscription: a sample shorter than its 4-byte
+// value is dropped by the Reader before the application callback runs.
+void testIncompletePrimitiveRejectedBeforeCallback() {
+  resetTasks({});
+  auto *domain = new rtps::Domain();
+  rtps::Participant *participant = domain->createParticipant();
+  rtps::Reader *reader =
+      participant == nullptr
+          ? nullptr
+          : domain->createReader(
+                *participant, "rt/int32", "std_msgs::msg::dds_::Int32_", false,
+                rtps::ReliabilityKind_t::BEST_EFFORT,
+                rtps::DurabilityKind_t::VOLATILE, {0}, 0, 0, 0, 0, 0,
+                deliverInt32, nullptr, checkInt32Payload, &payloadCheckCallee);
+  check(reader != nullptr, "setup: Best Effort Int32 reader created");
+  if (reader == nullptr) {
+    delete domain;
+    return;
+  }
+  rtps::GuidPrefix_t prefix{};
+  for (size_t i = 0; i < prefix.id.size(); ++i) {
+    prefix.id[i] = static_cast<uint8_t>(0x50 + i);
+  }
+  rtps::Guid_t writerGuid{
+      prefix, rtps::EntityId_t{{0, 0, 1},
+                               rtps::EntityKind_t::USER_DEFINED_WRITER_WITHOUT_KEY}};
+  rtps::LocatorIPv4 locator;
+  locator.kind = rtps::LocatorKind_t::LOCATOR_KIND_UDPv4;
+  locator.address = {127, 0, 0, 3};
+  locator.port = 7411;
+  check(reader->addNewMatchedWriter(rtps::WriterProxy(writerGuid, locator)),
+        "setup: remote writer matched");
+
+  const uint8_t encapsulationOnly[4] = {0, 1, 0, 0};
+  const uint8_t twoBytes[6] = {0, 1, 0, 0, 0x2a, 0};
+  const uint8_t complete[8] = {0, 1, 0, 0, 0x2a, 0, 0, 0};
+  const uint32_t dropsBefore = reader->getUnsupportedPayloadDropCount();
+  rtps::ReaderCacheChange headerOnly(rtps::ChangeKind_t::ALIVE, writerGuid,
+                                     {0, 1}, encapsulationOnly,
+                                     sizeof(encapsulationOnly));
+  reader->newChange(headerOnly);
+  rtps::ReaderCacheChange shortValue(rtps::ChangeKind_t::ALIVE, writerGuid,
+                                     {0, 2}, twoBytes, sizeof(twoBytes));
+  reader->newChange(shortValue);
+  check(deliveredInt32 == 0 &&
+            reader->getUnsupportedPayloadDropCount() == dropsBefore + 2,
+        "Int32: 0- and 2-byte values dropped before the callback");
+
+  rtps::ReaderCacheChange full(rtps::ChangeKind_t::ALIVE, writerGuid, {0, 3},
+                               complete, sizeof(complete));
+  reader->newChange(full);
+  check(deliveredInt32 == 1 && lastInt32 == 42,
+        "Int32: a complete sample reaches the callback");
+
+  delete domain;
+}
+
 int main() {
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   testNetif.ip_addr = rtps::transformIP4ToU32(127, 0, 0, 1);
@@ -742,6 +832,7 @@ int main() {
   testMonitorFailureRollsBackStartedTasks();
   testSpdpFailureRollsBackWorkers();
   testWorkerFailureStartsNothingElse();
+  testIncompletePrimitiveRejectedBeforeCallback();
 
   std::printf("Results: %d/%d passed\n", total - failed, total);
   return failed == 0 ? 0 : 1;
