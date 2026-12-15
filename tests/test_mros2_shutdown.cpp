@@ -10,6 +10,13 @@
  * reopens the gate as create_node() does and checks that the endpoints of
  * the shut-down node stay inactive.
  *
+ * A publisher whose message header reports no size (an older generator)
+ * publishes nothing, so it cannot write past the inline buffer. Neither
+ * does a header with a real size but no serializeRawTo(), whose copyToBuf()
+ * cannot be bounded.
+ * A header with serializeRawTo() whose calcTotalSize() disagrees with what
+ * it writes gets the room the buffer really has and publishes nothing.
+ *
  * Samples and QoS events are handed to the callbacks the Readers hold, as a
  * Reader does when a sample or a missed deadline arrives. lwIP runs on the
  * host (support/host_lwip.cpp); nothing is sent on a network.
@@ -35,6 +42,13 @@
 #include "host_lwip.h"
 #include "mros2/callback_gate.h"
 #include "std_msgs/msg/int32.hpp"
+#include "legacy_message.hpp"
+
+int test_msgs::msg::LegacyMessage::copyCalls = 0;
+#include "unbounded_message.hpp"
+int test_msgs::msg::Unbounded::copyCalls = 0;
+#include "underreport_message.hpp"
+uint32_t test_msgs::msg::Underreport::capacitySeen = 0;
 
 namespace mros2 {
 // The state create_node() sets after creating a participant.
@@ -191,6 +205,59 @@ int main() {
   Msg msg;
   msg.data = 42;
   check(pub.publish(msg), "before shutdown(): publish() succeeds");
+
+  // A header from an older generator reports no size: publish() writes
+  // nothing and returns false, so its 200 bytes never reach the 100-byte
+  // inline buffer.
+  mros2::Publisher legacyPub = node.create_publisher<
+      test_msgs::msg::LegacyMessage>("shutdown_legacy",
+                                     mros2::QoSProfile::reliable());
+  test_msgs::msg::LegacyMessage legacy;
+  const bool legacyPublished = legacyPub.publish(legacy);
+  check(legacyPub.writer_ != nullptr && !legacyPublished &&
+            test_msgs::msg::LegacyMessage::copyCalls == 0,
+        "a header that reports no size: publish() writes nothing");
+
+  // A header with a real size but no serializeRawTo(): its copyToBuf()
+  // cannot be bounded, so publish() does not call it.
+  mros2::Publisher unboundedPub = node.create_publisher<
+      test_msgs::msg::Unbounded>("shutdown_unbounded",
+                                 mros2::QoSProfile::reliable());
+  test_msgs::msg::Unbounded unbounded;
+  check(unboundedPub.writer_ != nullptr && !unboundedPub.publish(unbounded) &&
+            test_msgs::msg::Unbounded::copyCalls == 0,
+        "a header without serializeRawTo(): publish() writes nothing");
+
+  // calcTotalSize() disagrees with what serializeRawTo() writes: publish()
+  // passes the room the buffer has, and publishes nothing, without stopping
+  // the program.
+  mros2::Publisher wrongPub = node.create_publisher<
+      test_msgs::msg::Underreport>("shutdown_wrong",
+                                   mros2::QoSProfile::reliable());
+  test_msgs::msg::Underreport wrong;
+  wrong.reportedSize = 20;
+  wrong.payload.assign(200, 0x33);
+  test_msgs::msg::Underreport::capacitySeen = 0;
+  check(!wrongPub.publish(wrong) &&
+            test_msgs::msg::Underreport::capacitySeen == 96,
+        "reports 20 bytes, needs 204: refused within the 96-byte inline room");
+  wrong.reportedSize = 204;
+  wrong.payload.assign(400, 0x33);
+  test_msgs::msg::Underreport::capacitySeen = 0;
+  check(!wrongPub.publish(wrong) &&
+            test_msgs::msg::Underreport::capacitySeen == 200,
+        "reports 204 bytes, needs 404: refused within its 200-byte buffer");
+  wrong.reportedSize = 40;
+  wrong.payload.assign(20, 0x33);
+  check(!wrongPub.publish(wrong),
+        "reports 40 bytes, writes 20: nothing is published");
+  wrong.reportedSize = 24;
+  check(wrongPub.publish(wrong),
+        "reports 24 bytes, writes 20 + 4: published");
+  wrong.reportedSize = 4;
+  wrong.payload.clear();
+  check(!wrongPub.publish(wrong),
+        "no payload (a type with no fields): nothing is published");
 
   // shutdown() while callback A is running.
   holdA = true;

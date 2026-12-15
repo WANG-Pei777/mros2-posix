@@ -1,0 +1,17 @@
+uint8 a
+uint32 offset
+uint8 b
+uint32 capacity
+uint32 written
+uint8 align
+uint8 put
+uint16 padding
+string value
+string text
+uint16[] element
+uint64 length
+uint8 c
+mros2_test_msgs/msg/StringFixture source
+uint32 boundary
+string size
+uint32 bytes

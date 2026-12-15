@@ -60,19 +60,24 @@ run test_qos_compatibility       "${RTPS_INC[@]}" "${T}/test_qos_compatibility.c
 run test_message_decode          -std=c++14 -I"${ROOT}/mros2/include" -I"${ROOT}/mros2/mros2_msgs" "${T}/test_message_decode.cpp"
 run test_callback_gate           -I"${ROOT}/mros2/include" "${T}/test_callback_gate.cpp"
 run test_serialized_sample       -I"${ROOT}/mros2/include" -I"${ROOT}/mros2/mros2_msgs" "${T}/test_serialized_sample.cpp"
+run test_bundled_serializers     -I"${ROOT}/mros2/include" -I"${ROOT}/mros2/mros2_msgs" -I"${T}/support" "${T}/test_bundled_serializers.cpp"
 # Headers generated from tests/msg_fixtures with the current generator.
 GEN="${OUT}/generated"
 rm -rf "${GEN}" && mkdir -p "${GEN}" && cp -R "${T}/msg_fixtures/." "${GEN}/"
 generated=1
-for fixture in StringFixture SizeFixture NestedFixture; do
+for fixture in StringFixture SizeFixture NestedFixture KindsFixture NamesFixture LiarOuter; do
   if ! (cd "${GEN}" && python3 "${ROOT}/mros2/mros2_header_generator/header_generator.py" \
         "mros2_test_msgs/msg/${fixture}.msg") >>"${OUT}/generate_fixture.log" 2>&1; then
     generated=0
   fi
 done
+rm -f "${GEN}/mros2_test_msgs/msg/liar_inner.hpp"
 if [[ ${generated} -eq 1 ]]; then
   run test_generated_strings     -I"${GEN}" "${T}/test_generated_strings.cpp"
-  run test_generated_size        -I"${GEN}" -I"${ROOT}/mros2/include" "${T}/test_generated_size.cpp"
+  run test_generated_size        -I"${GEN}" -I"${ROOT}/mros2/include" -I"${T}/support" "${T}/test_generated_size.cpp"
+  # liar_stubs replaces the generated nested header. A quoted include finds a
+  # header next to the including one first, so the generated one is removed.
+  run test_nested_liar           -I"${T}/liar_stubs" -I"${GEN}" -I"${ROOT}/mros2/include" "${T}/test_nested_liar.cpp"
 else
   echo "[BUILD FAIL] generated message tests: header generation failed (see ${OUT}/generate_fixture.log)"
   fail=$((fail + 1))

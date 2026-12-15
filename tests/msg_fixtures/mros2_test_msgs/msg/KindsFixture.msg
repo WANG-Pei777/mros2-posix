@@ -1,0 +1,15 @@
+int8 a
+uint64 big
+uint8[] bytes
+int8 b
+int64 signed_big
+bool[] flags
+uint8 c
+float32[4] quad
+uint8 d
+float64[2] pair
+header header
+int16 e
+mros2_test_msgs/msg/StringFixture[] labels
+uint8 f
+uint64[] longs
