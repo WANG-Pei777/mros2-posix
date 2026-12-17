@@ -280,6 +280,21 @@ void testCopiesShareOneBlock()
         "the block is freed when the last copy goes away");
 }
 
+void testAllocationSizeCannotWrap()
+{
+  // On a 32-bit target such as the ESP32, size_t has 32 bits, so the block
+  // header plus a size near UINT32_MAX would wrap around to a small request.
+  constexpr std::size_t header = 12;
+  check(mros2::detail::allocationFits<uint32_t>(header, UINT32_MAX - header),
+        "32-bit size_t: the largest size that fits after the header is accepted");
+  check(!mros2::detail::allocationFits<uint32_t>(header, UINT32_MAX - header + 1),
+        "32-bit size_t: one byte more is rejected instead of wrapping");
+  check(!mros2::detail::allocationFits<uint32_t>(header, UINT32_MAX),
+        "32-bit size_t: UINT32_MAX is rejected");
+  check(mros2::detail::allocationFits<uint64_t>(header, UINT32_MAX),
+        "64-bit size_t: every 32-bit size fits");
+}
+
 int main()
 {
   testImageFieldBoundary();
@@ -289,6 +304,7 @@ int main()
   testSizeMismatchRejected();
   testRetransmissionRereads();
   testCopiesShareOneBlock();
+  testAllocationSizeCannotWrap();
   check(liveBlocks.load() == 0, "every allocated block is freed");
   std::printf("%d/%d passed\n", total - failed, total);
   return failed == 0 ? 0 : 1;
