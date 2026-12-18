@@ -53,9 +53,13 @@ void watchForLateAccesses(uint32_t ms);
 struct CapturedDatagram {
   std::vector<uint8_t> bytes;
   std::string task;  // empty for the test's own thread
+  uint32_t destination;  // IPv4 address as stored by lwIP
 };
 extern std::mutex captureMutex;
 extern std::vector<CapturedDatagram> captured;
+// Datagrams to these IPv4 addresses fail to send and are not captured.
+extern std::set<uint32_t> failingDestinations;
+void setFailingDestinations(std::set<uint32_t> destinations);
 extern std::recursive_mutex tcpipCore;
 extern struct netif testNetif;
 

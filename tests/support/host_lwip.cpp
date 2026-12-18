@@ -112,6 +112,7 @@ struct Semaphore {
 
 std::mutex captureMutex;
 std::vector<CapturedDatagram> captured;
+std::set<uint32_t> failingDestinations;
 std::recursive_mutex tcpipCore;
 struct netif testNetif {};
 
@@ -136,6 +137,11 @@ std::function<void()> takeSendHook(sys_mutex_t *mutex) {
 void noteDatagramSent() {
   std::lock_guard<std::mutex> guard(sendHookMutex);
   hookDatagramSent = static_cast<bool>(sendHook);
+}
+
+void setFailingDestinations(std::set<uint32_t> destinations) {
+  std::lock_guard<std::mutex> guard(captureMutex);
+  failingDestinations = std::move(destinations);
 }
 
 void clearCaptured() {
@@ -268,10 +274,19 @@ struct udp_pcb *udp_new(void) {
 void udp_remove(struct udp_pcb *pcb) { std::free(pcb); }
 err_t udp_bind(struct udp_pcb *, const ip_addr_t *, u16_t) { return ERR_OK; }
 void udp_recv(struct udp_pcb *, udp_recv_fn, void *) {}
-err_t udp_sendto(struct udp_pcb *, struct pbuf *p, const ip_addr_t *, u16_t) {
+err_t udp_sendto(struct udp_pcb *, struct pbuf *p, const ip_addr_t *address,
+                 u16_t) {
   noteAccess();
+  const uint32_t destination = address->addr;
+  {
+    std::lock_guard<std::mutex> guard(captureMutex);
+    if (failingDestinations.count(destination) != 0) {
+      return ERR_MEM;
+    }
+  }
   noteDatagramSent();
   CapturedDatagram datagram;
+  datagram.destination = destination;
   datagram.task = currentTask != nullptr ? currentTask : "";
   for (struct pbuf *q = p; q != nullptr; q = q->next) {
     const auto *bytes = static_cast<const uint8_t *>(q->payload);

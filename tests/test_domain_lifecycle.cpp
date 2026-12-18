@@ -98,10 +98,15 @@ bool sameEntity(const uint8_t *bytes, const rtps::EntityId_t &id) {
 // DATA and HEARTBEAT submessages of one writer, in the order they were sent.
 // The periodic HEARTBEATs of the writer's own heartbeat task are left out:
 // they are sent independently of any DATA.
-std::vector<Event> eventsOfWriter(const rtps::EntityId_t &writerId) {
+// With a destination, only the datagrams sent to that address count.
+std::vector<Event> eventsOfWriter(const rtps::EntityId_t &writerId,
+                                  uint32_t destination = 0) {
   std::vector<Event> events;
   for (const auto &datagram : capturedCopy()) {
     if (datagram.task.rfind("HBThread", 0) == 0) {
+      continue;
+    }
+    if (destination != 0 && datagram.destination != destination) {
       continue;
     }
     const auto &bytes = datagram.bytes;
@@ -154,14 +159,16 @@ bool everyDataHasItsHeartbeat(const std::vector<Event> &events,
   return paired && !waitingForHeartbeat;
 }
 
-rtps::ReaderProxy remoteParticipantMessageReader() {
+// hostNumber: last byte of the Reader's IP address and of its GUID prefix.
+rtps::ReaderProxy remoteParticipantMessageReader(uint8_t hostNumber = 2) {
   rtps::GuidPrefix_t prefix{};
   for (size_t i = 0; i < prefix.id.size(); ++i) {
     prefix.id[i] = static_cast<uint8_t>(0x40 + i);
   }
+  prefix.id.back() = hostNumber;
   rtps::LocatorIPv4 locator;
   locator.kind = rtps::LocatorKind_t::LOCATOR_KIND_UDPv4;
-  locator.address = {127, 0, 0, 2};
+  locator.address = {127, 0, 0, hostNumber};
   locator.port = 7411;
   return rtps::ReaderProxy(
       rtps::Guid_t{prefix, rtps::ENTITYID_P2P_BUILTIN_PARTICIPANT_MESSAGE_READER},
@@ -319,6 +326,108 @@ void testAssertionReplacedWhileSentKeepsItsHeartbeat() {
     sendHook = nullptr;
     hookMutexTarget = nullptr;
   }
+
+  domain->m_threadPool.clearQueues();
+  delete domain;
+}
+
+uint32_t addressOfHost(uint8_t hostNumber) {
+  return rtps::transformIP4ToU32(127, 0, 0, hostNumber).addr;
+}
+
+// DATA and HEARTBEAT of the participant message writer sent to one host, in
+// order, as a string such as "DH".
+std::string sentToHost(uint8_t hostNumber) {
+  std::string sent;
+  for (const auto &event : eventsOfWriter(
+           rtps::ENTITYID_P2P_BUILTIN_PARTICIPANT_MESSAGE_WRITER,
+           addressOfHost(hostNumber))) {
+    sent += event.kind == SUBMESSAGE_DATA ? 'D' : 'H';
+  }
+  return sent;
+}
+
+// Two matched Readers; sending to one of them fails. Both positions in the
+// matched Reader list are covered, since the writer sends in that order.
+void testFailedSendToOneReaderKeepsTheOtherHeartbeat(uint8_t failingHost,
+                                                     uint8_t workingHost,
+                                                     const char *position) {
+  const std::string prefix = std::string("send fails for the ") + position +
+                             " of two readers: ";
+  resetTasks({});
+  auto *domain = new rtps::Domain();
+  rtps::Participant *participant = domain->createParticipant();
+  check(participant != nullptr, "setup: participant created");
+  rtps::Writer *writer = participant->m_participantMessageWriter;
+  writer->addNewMatchedReader(remoteParticipantMessageReader(2));
+  writer->addNewMatchedReader(remoteParticipantMessageReader(3));
+  check(writer->getNumMatchedReader() == 2, "setup: two readers matched");
+  clearCaptured();
+  setFailingDestinations({addressOfHost(failingHost)});
+
+  // Workers not started: the assertion waits until progress() runs here.
+  check(participant->assertLiveliness(rtps::PARTICIPANT_MESSAGE_KIND_AUTOMATIC),
+        "setup: assertion queued");
+  writer->progress();
+  check(sentToHost(workingHost) == "DH",
+        (prefix + "the other one gets a HEARTBEAT right after its DATA")
+            .c_str());
+  check(sentToHost(failingHost).empty(),
+        (prefix + "nothing reached the failing one").c_str());
+  check(writer->getControlSendFailureCount() == 0,
+        (prefix + "no HEARTBEAT is tried for a DATA that was not sent")
+            .c_str());
+
+  // The retry reaches both Readers, and each DATA has its HEARTBEAT again.
+  setFailingDestinations({});
+  clearCaptured();
+  writer->progress();
+  check(sentToHost(failingHost) == "DH" && sentToHost(workingHost) == "DH",
+        (prefix + "the retry sends DATA and HEARTBEAT to both").c_str());
+  clearCaptured();
+  writer->progress();
+  check(sentToHost(failingHost).empty() && sentToHost(workingHost).empty(),
+        (prefix + "nothing is left to send after the retry").c_str());
+
+  domain->m_threadPool.clearQueues();
+  delete domain;
+}
+
+// As above, but a second assertion replaces the first one while it is being
+// sent, so the first one is never retried.
+void testFailedSendOfReplacedAssertionKeepsTheOtherHeartbeat() {
+  resetTasks({});
+  auto *domain = new rtps::Domain();
+  rtps::Participant *participant = domain->createParticipant();
+  check(participant != nullptr, "setup: participant created");
+  rtps::Writer *writer = participant->m_participantMessageWriter;
+  writer->addNewMatchedReader(remoteParticipantMessageReader(2));
+  writer->addNewMatchedReader(remoteParticipantMessageReader(3));
+  clearCaptured();
+  setFailingDestinations({addressOfHost(2)});
+  check(participant->assertLiveliness(rtps::PARTICIPANT_MESSAGE_KIND_AUTOMATIC),
+        "setup: first assertion queued");
+  {
+    std::lock_guard<std::mutex> guard(sendHookMutex);
+    hookMutexTarget = &static_cast<rtps::StatefulWriter *>(writer)->m_mutex;
+    hookDatagramSent = false;
+    sendHook = [participant] {
+      participant->assertLiveliness(rtps::PARTICIPANT_MESSAGE_KIND_AUTOMATIC);
+    };
+  }
+  writer->progress();
+  {
+    std::lock_guard<std::mutex> guard(sendHookMutex);
+    check(!sendHook, "setup: the second assertion was made after the first DATA");
+    sendHook = nullptr;
+    hookMutexTarget = nullptr;
+  }
+  setFailingDestinations({});
+  writer->progress();
+  check(sentToHost(3) == "DHDH",
+        "replaced after a partial send: both DATA have their HEARTBEAT");
+  check(sentToHost(2) == "DH",
+        "replaced after a partial send: the failing reader gets the new one");
 
   domain->m_threadPool.clearQueues();
   delete domain;
@@ -506,6 +615,9 @@ int main() {
   testAssertionsThroughWorkersSendTheirHeartbeats();
   testHeartbeatFollowsTheRequestedChange();
   testAssertionReplacedWhileSentKeepsItsHeartbeat();
+  testFailedSendToOneReaderKeepsTheOtherHeartbeat(2, 3, "first");
+  testFailedSendToOneReaderKeepsTheOtherHeartbeat(3, 2, "second");
+  testFailedSendOfReplacedAssertionKeepsTheOtherHeartbeat();
   testStopWaitsForBusySpdpTask();
   testMonitorFailureRollsBackStartedTasks();
   testSpdpFailureRollsBackWorkers();
