@@ -122,6 +122,7 @@ RTPS_HOST=(-DOS_POSIX -include "${ROOT}/platform/cmsis_cxx/cmsis_impl_types.h" -
     "${E}"/entities/*.cpp "${E}"/discovery/*.cpp "${E}"/messages/*.cpp "${E}/ThreadPool.cpp" "${E}/communication/UdpDriver.cpp" "${E}/storages/PBufWrapper.cpp" \
     "${MC}/src/c/common.c" "${MC}/src/c/types/basic.c" "${MC}/src/c/types/array.c" "${MC}/src/c/types/string.c" "${MC}/src/c/types/sequence.c")
 run test_domain_lifecycle       "${RTPS_HOST[@]}" "${T}/test_domain_lifecycle.cpp"
+run test_source_timestamp       "${RTPS_HOST[@]}" "${T}/test_source_timestamp.cpp"
 # The real mros2.cpp on the same host lwIP: shutdown() with two active
 # subscriptions, a running callback, QoS events and publishers.
 run test_mros2_shutdown         "${RTPS_HOST[@]}" -I"${T}/mros2_shutdown" "${ROOT}/mros2/src/mros2.cpp" "${T}/test_mros2_shutdown.cpp"
