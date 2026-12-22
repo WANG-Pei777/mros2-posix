@@ -335,16 +335,34 @@ uint32_t addressOfHost(uint8_t hostNumber) {
   return rtps::transformIP4ToU32(127, 0, 0, hostNumber).addr;
 }
 
-// DATA and HEARTBEAT of the participant message writer sent to one host, in
+// DATA and HEARTBEAT of the participant message writer sent to one address, in
 // order, as a string such as "DH".
-std::string sentToHost(uint8_t hostNumber) {
+std::string sentToAddress(uint32_t address) {
   std::string sent;
   for (const auto &event : eventsOfWriter(
-           rtps::ENTITYID_P2P_BUILTIN_PARTICIPANT_MESSAGE_WRITER,
-           addressOfHost(hostNumber))) {
+           rtps::ENTITYID_P2P_BUILTIN_PARTICIPANT_MESSAGE_WRITER, address)) {
     sent += event.kind == SUBMESSAGE_DATA ? 'D' : 'H';
   }
   return sent;
+}
+
+std::string sentToHost(uint8_t hostNumber) {
+  return sentToAddress(addressOfHost(hostNumber));
+}
+
+// Readers that name this multicast group share one multicast DATA: only the
+// first of them sends it, the others get no datagram of their own.
+uint32_t multicastGroupAddress(uint8_t groupNumber = 1) {
+  return rtps::transformIP4ToU32(239, 255, 0, groupNumber).addr;
+}
+
+rtps::ReaderProxy remoteReaderInMulticastGroup(uint8_t hostNumber,
+                                               uint8_t groupNumber = 1) {
+  rtps::ReaderProxy reader = remoteParticipantMessageReader(hostNumber);
+  reader.remoteMulticastLocator.kind = rtps::LocatorKind_t::LOCATOR_KIND_UDPv4;
+  reader.remoteMulticastLocator.address = {239, 255, 0, groupNumber};
+  reader.remoteMulticastLocator.port = 7401;
+  return reader;
 }
 
 // Two matched Readers; sending to one of them fails. Both positions in the
@@ -393,8 +411,91 @@ void testFailedSendToOneReaderKeepsTheOtherHeartbeat(uint8_t failingHost,
   delete domain;
 }
 
-// As above, but a second assertion replaces the first one while it is being
-// sent, so the first one is never retried.
+// Hosts 2 and 3 share a multicast group, host 4 is reached by unicast. The
+// group's one DATA is sent for host 2 and covers host 3. When that multicast
+// send fails, neither of the two gets a HEARTBEAT: it would announce a sample
+// they do not have. Host 4 got its DATA and gets its HEARTBEAT at once.
+void testFailedMulticastSendGivesNoHeartbeatToTheGroup() {
+  const char *prefix = "multicast group, send fails: ";
+  resetTasks({});
+  auto *domain = new rtps::Domain();
+  rtps::Participant *participant = domain->createParticipant();
+  check(participant != nullptr, "setup: participant created");
+  rtps::Writer *writer = participant->m_participantMessageWriter;
+  writer->addNewMatchedReader(remoteReaderInMulticastGroup(2));
+  writer->addNewMatchedReader(remoteReaderInMulticastGroup(3));
+  writer->addNewMatchedReader(remoteParticipantMessageReader(4));
+  check(writer->getNumMatchedReader() == 3, "setup: three readers matched");
+
+  // Control: with the multicast send working, one DATA reaches the group and
+  // all three Readers get their HEARTBEAT.
+  clearCaptured();
+  check(participant->assertLiveliness(rtps::PARTICIPANT_MESSAGE_KIND_AUTOMATIC),
+        "setup: first assertion queued");
+  writer->progress();
+  check(sentToAddress(multicastGroupAddress()) == "D",
+        "multicast group, send works: one DATA reaches the group");
+  check(sentToHost(2) == "H" && sentToHost(3) == "H" && sentToHost(4) == "DH",
+        "multicast group, send works: every Reader gets a HEARTBEAT");
+
+  clearCaptured();
+  setFailingDestinations({multicastGroupAddress()});
+  check(participant->assertLiveliness(rtps::PARTICIPANT_MESSAGE_KIND_AUTOMATIC),
+        "setup: second assertion queued");
+  writer->progress();
+  check(sentToAddress(multicastGroupAddress()).empty(),
+        (std::string(prefix) + "nothing reached the group").c_str());
+  check(sentToHost(2).empty() && sentToHost(3).empty(),
+        (std::string(prefix) + "no HEARTBEAT for a Reader of the group")
+            .c_str());
+  check(sentToHost(4) == "DH",
+        (std::string(prefix) + "the unicast Reader gets DATA and HEARTBEAT")
+            .c_str());
+
+  // The retry reaches the group, and its Readers get their HEARTBEAT.
+  setFailingDestinations({});
+  clearCaptured();
+  writer->progress();
+  check(sentToAddress(multicastGroupAddress()) == "D" &&
+            sentToHost(2) == "H" && sentToHost(3) == "H",
+        (std::string(prefix) + "the retry sends the DATA and the HEARTBEATs")
+            .c_str());
+
+  domain->m_threadPool.clearQueues();
+  delete domain;
+}
+
+// Hosts 2 and 3 share one multicast group, hosts 5 and 6 another. Only the
+// send for the first group fails: its result must not be taken from the other.
+void testFailedMulticastSendLeavesTheOtherGroupAlone() {
+  resetTasks({});
+  auto *domain = new rtps::Domain();
+  rtps::Participant *participant = domain->createParticipant();
+  check(participant != nullptr, "setup: participant created");
+  rtps::Writer *writer = participant->m_participantMessageWriter;
+  writer->addNewMatchedReader(remoteReaderInMulticastGroup(2, 1));
+  writer->addNewMatchedReader(remoteReaderInMulticastGroup(3, 1));
+  writer->addNewMatchedReader(remoteReaderInMulticastGroup(5, 2));
+  writer->addNewMatchedReader(remoteReaderInMulticastGroup(6, 2));
+  check(writer->getNumMatchedReader() == 4, "setup: four readers matched");
+  clearCaptured();
+  setFailingDestinations({multicastGroupAddress(1)});
+  check(participant->assertLiveliness(rtps::PARTICIPANT_MESSAGE_KIND_AUTOMATIC),
+        "setup: assertion queued");
+  writer->progress();
+  check(sentToHost(2).empty() && sentToHost(3).empty(),
+        "two multicast groups: no HEARTBEAT for the group whose send failed");
+  check(sentToAddress(multicastGroupAddress(2)) == "D" &&
+            sentToHost(5) == "H" && sentToHost(6) == "H",
+        "two multicast groups: the other one gets DATA and HEARTBEATs");
+  setFailingDestinations({});
+
+  domain->m_threadPool.clearQueues();
+  delete domain;
+}
+
+// Two unicast Readers, and sending to one fails. A second assertion replaces
+// the first one while it is being sent, so the first one is never retried.
 void testFailedSendOfReplacedAssertionKeepsTheOtherHeartbeat() {
   resetTasks({});
   auto *domain = new rtps::Domain();
@@ -618,6 +719,8 @@ int main() {
   testFailedSendToOneReaderKeepsTheOtherHeartbeat(2, 3, "first");
   testFailedSendToOneReaderKeepsTheOtherHeartbeat(3, 2, "second");
   testFailedSendOfReplacedAssertionKeepsTheOtherHeartbeat();
+  testFailedMulticastSendGivesNoHeartbeatToTheGroup();
+  testFailedMulticastSendLeavesTheOtherGroupAlone();
   testStopWaitsForBusySpdpTask();
   testMonitorFailureRollsBackStartedTasks();
   testSpdpFailureRollsBackWorkers();

@@ -124,7 +124,16 @@ std::function<void()> sendHook;
 sys_mutex_t *hookMutexTarget = nullptr;
 bool hookDatagramSent = false;
 
+// The periodic HEARTBEAT tasks of the writers run on their own timing. They
+// neither arm nor run the send hook, and their datagrams are never failed.
+bool isPeriodicHeartbeatTask() {
+  return currentTask != nullptr && std::strncmp(currentTask, "HBThread", 8) == 0;
+}
+
 std::function<void()> takeSendHook(sys_mutex_t *mutex) {
+  if (isPeriodicHeartbeatTask()) {
+    return nullptr;
+  }
   std::lock_guard<std::mutex> guard(sendHookMutex);
   if (!sendHook || !hookDatagramSent || mutex != hookMutexTarget) {
     return nullptr;
@@ -135,6 +144,9 @@ std::function<void()> takeSendHook(sys_mutex_t *mutex) {
 }
 
 void noteDatagramSent() {
+  if (isPeriodicHeartbeatTask()) {
+    return;
+  }
   std::lock_guard<std::mutex> guard(sendHookMutex);
   hookDatagramSent = static_cast<bool>(sendHook);
 }
@@ -280,7 +292,9 @@ err_t udp_sendto(struct udp_pcb *, struct pbuf *p, const ip_addr_t *address,
   const uint32_t destination = address->addr;
   {
     std::lock_guard<std::mutex> guard(captureMutex);
-    if (failingDestinations.count(destination) != 0) {
+    // The periodic HEARTBEATs are never made to fail: they would add to the
+    // writer's failure count at random.
+    if (!isPeriodicHeartbeatTask() && failingDestinations.count(destination) != 0) {
       return ERR_MEM;
     }
   }

@@ -57,7 +57,9 @@ struct CapturedDatagram {
 };
 extern std::mutex captureMutex;
 extern std::vector<CapturedDatagram> captured;
-// Datagrams to these IPv4 addresses fail to send and are not captured.
+// Datagrams to these IPv4 addresses fail to send and are not captured. The
+// periodic HEARTBEATs of the writers' own tasks ("HBThread*") are exempt, and
+// neither arm nor run the send hook below.
 extern std::set<uint32_t> failingDestinations;
 void setFailingDestinations(std::set<uint32_t> destinations);
 extern std::recursive_mutex tcpipCore;
